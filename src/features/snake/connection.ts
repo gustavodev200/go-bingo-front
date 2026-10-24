@@ -103,6 +103,8 @@ export interface SnakeActions {
   play(skin: number): Promise<string | null>;
   leave(): Promise<void>;
   setVisibility(isPublic: boolean): Promise<void>;
+  /** Host only: how many CPU snakes roam the arena. */
+  setBots(count: number): Promise<void>;
   /** Fire-and-forget heading + boost. */
   input(angle: number, boost: boolean): void;
   /** Fire-and-forget visible world size. */
@@ -131,7 +133,6 @@ export function useSnakeRoom(code: string, view: SnakeView): SnakeActions {
     on(SnakeServerEvents.META, ({ meta }: { meta: SnakeMeta[] }) => view.addMeta(meta));
     on(SnakeServerEvents.LEADERBOARD, (lb: SnakeServerEventPayloads['snake:leaderboard']) => useSnakeStore.getState().setLeaderboard(lb));
     on(SnakeServerEvents.FEED, (f: SnakeServerEventPayloads['snake:feed']) => {
-      view.onDeath(f.victimId);
       const s = useSnakeStore.getState();
       if (s.phase !== 'playing' || !f.killer) return;
       // Keep the feed calm: only kills involving me or someone on the leaderboard.
@@ -199,6 +200,10 @@ export function useSnakeRoom(code: string, view: SnakeView): SnakeActions {
       },
       setVisibility: async (isPublic) => {
         const res = await emitSnake(snakeSocket(), 'snake:set_visibility', { isPublic });
+        if (!res.ok) toast.error(res.error.message);
+      },
+      setBots: async (count) => {
+        const res = await emitSnake(snakeSocket(), 'snake:set_bots', { count });
         if (!res.ok) toast.error(res.error.message);
       },
       input: (a, b) => {

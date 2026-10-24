@@ -39,6 +39,7 @@ const room = (extra: Partial<SnakeRoomState> = {}): SnakeRoomState => ({
   code: 'ABC234',
   isPublic: true,
   hostId: ME,
+  bots: 2,
   players: [
     { userId: ME, nickname: 'Ana', character: null, connected: true, playing: false },
     { userId: 'u2', nickname: 'Bia', character: null, connected: true, playing: true },
@@ -52,7 +53,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   publicRooms = [];
-  actions = { play: vi.fn().mockResolvedValue(null), leave: vi.fn().mockResolvedValue(undefined), setVisibility: vi.fn().mockResolvedValue(undefined), input: vi.fn(), viewSize: vi.fn() };
+  actions = {
+    play: vi.fn().mockResolvedValue(null),
+    leave: vi.fn().mockResolvedValue(undefined),
+    setVisibility: vi.fn().mockResolvedValue(undefined),
+    setBots: vi.fn().mockResolvedValue(undefined),
+    input: vi.fn(),
+    viewSize: vi.fn(),
+  };
   useSnakeStore.getState().reset();
   useSnakeStore.getState().joined({ state: room(), radius: 2000, meta: [] });
 });
@@ -70,8 +78,19 @@ describe('SnakeRoomScreen', () => {
     );
     render(<SnakeRoomScreen code="ABC234" />);
     expect(screen.queryByText(/Aguardando jogadores/)).not.toBeInTheDocument();
-    expect(screen.getByText(/cobras da CPU completam a arena/)).toBeInTheDocument();
+    expect(screen.getByText(/2 cobras da CPU na arena/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Jogar' })).toBeEnabled();
+  });
+
+  it('the host picks how many CPU snakes roam the arena', async () => {
+    render(<SnakeRoomScreen code="ABC234" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Mais CPU' }));
+    expect(actions.setBots).toHaveBeenCalledWith(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Menos CPU' }));
+    expect(actions.setBots).toHaveBeenCalledWith(1);
+    act(() => useSnakeStore.getState().applyState(room({ version: 2, bots: 0, hostId: 'u2' })));
+    expect(screen.queryByRole('button', { name: 'Mais CPU' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/na arena/)).not.toBeInTheDocument();
   });
 
   it('death card lets a lone player go again', () => {

@@ -1,12 +1,8 @@
 import { SNAKE_TICK_MS, type SnakeFrame, type SnakeFrameFoodIn, type SnakeFrameSnake } from '@/contracts';
-import { INTERP_DELAY_MS, lerpAngle, SnakeView } from './view';
+import { headOf, INTERP_DELAY_MS, lerpAngle, SnakeView } from './view';
 
 function snake(id: number, head: [number, number], extra: Partial<SnakeFrameSnake> = {}): SnakeFrameSnake {
-  const pts = new Map<number, [number, number]>([
-    [0, head],
-    [1, [head[0] - 5, head[1]]],
-  ]);
-  return { id, radius: 12, boost: false, angle: 0, total: 2, pts, ...extra };
+  return { id, radius: 12, boost: false, angle: 0, total: 2, idx: Uint16Array.from([0, 1]), xy: Float32Array.from([head[0], head[1], head[0] - 5, head[1]]), ...extra };
 }
 
 function frame(tick: number, snakes: SnakeFrameSnake[], foods: SnakeFrameFoodIn[] = [], extra: Partial<SnakeFrame> = {}): SnakeFrame {
@@ -40,9 +36,12 @@ describe('SnakeView', () => {
       skin: 3,
       isMe: false,
     });
-    const head = s.snakes[0].pts.at(-1)!;
-    expect(head[0]).toBe(0);
-    expect(head[1]).toBeCloseTo(5);
+    const shown = s.snakes[0];
+    expect(shown.n).toBe(2);
+    // tail first: [idx, x, y]
+    expect(shown.buf[0]).toBe(1);
+    expect(shown.buf[1]).toBeCloseTo(0);
+    expect(headOf(shown)![0]).toBeCloseTo(5);
     expect(s.cam[0]).toBeCloseTo(5);
   });
 
@@ -57,25 +56,74 @@ describe('SnakeView', () => {
     expect(v.myMass).toBe(44);
   });
 
-  it('animates pellets eaten next to a head and fades them out', () => {
+  it('reuses the same buffers frame after frame and lists the pellets once per frame', () => {
     const v = new SnakeView();
-    const food = { id: 7, x: 20, y: 0, v: 2, c: 1 };
+    const food = { id: 7, x: 400, y: 0, v: 2, c: 1 };
     v.push(frame(1, [snake(1, [0, 0])], [food]), 0);
-    v.push(frame(2, [snake(1, [10, 0])]), SNAKE_TICK_MS);
-    let s = v.scene(SNAKE_TICK_MS + INTERP_DELAY_MS, 0)!;
-    expect(s.bits).toHaveLength(1);
-    s = v.scene(SNAKE_TICK_MS + INTERP_DELAY_MS + 1000, 0)!;
-    expect(s.bits).toHaveLength(0);
+    v.push(frame(2, [snake(1, [10, 0])], [food]), SNAKE_TICK_MS);
+    const a = v.scene(SNAKE_TICK_MS + INTERP_DELAY_MS, 0)!;
+    const buf = a.snakes[0].buf;
+    const foods = a.foods;
+    const b = v.scene(SNAKE_TICK_MS + INTERP_DELAY_MS + 5, 0)!;
+    expect(b.snakes[0].buf).toBe(buf);
+    expect(b.foods).toBe(foods);
+    expect(b.foods).toEqual([food]);
   });
 
-  it('a snake that dies on screen flashes out for a moment', () => {
+  it('keeps the last food list between lists and hides what a head swallows right away', () => {
     const v = new SnakeView();
-    v.push(frame(1, [snake(1, [0, 0])]), 0);
-    v.scene(INTERP_DELAY_MS, 0);
-    v.onDeath(1, 100);
-    v.onDeath(99, 100);
-    expect(v.scene(INTERP_DELAY_MS + 10, 0)!.ghosts).toHaveLength(1);
-    expect(v.scene(2000, 0)!.ghosts).toHaveLength(0);
+    const near = { id: 1, x: 60, y: 0, v: 1, c: 0 };
+    const far = { id: 2, x: 900, y: 0, v: 1, c: 0 };
+    v.push(frame(1, [snake(1, [0, 0])], [near, far]), 0);
+    let s = v.scene(INTERP_DELAY_MS, 0)!;
+    expect(s.foods.map((f) => f.id)).toEqual([1, 2]);
+    // No list in these frames: keep the old one; the head reaches the near pellet.
+    v.push({ ...frame(2, [snake(1, [30, 0])]), foods: null }, SNAKE_TICK_MS);
+    v.push({ ...frame(3, [snake(1, [60, 0])]), foods: null }, SNAKE_TICK_MS * 2);
+    s = v.scene(SNAKE_TICK_MS * 2 + INTERP_DELAY_MS, 0)!;
+    expect(s.foods.map((f) => f.id)).toEqual([2]);
+    // The head moved on: the eaten pellet does not come back before the next list.
+    v.push({ ...frame(4, [snake(1, [400, 0])]), foods: null }, SNAKE_TICK_MS * 3);
+    s = v.scene(SNAKE_TICK_MS * 3 + INTERP_DELAY_MS, 0)!;
+    expect(s.foods.map((f) => f.id)).toEqual([2]);
+    // A fresh list replaces everything.
+    v.push(frame(5, [snake(1, [400, 0])], [near]), SNAKE_TICK_MS * 4);
+    s = v.scene(SNAKE_TICK_MS * 4 + INTERP_DELAY_MS, 0)!;
+    expect(s.foods.map((f) => f.id)).toEqual([1]);
+    v.reset();
+    expect(v.scene(0, 0)).toBeNull();
+  });
+
+  it('fills the point the server skipped between two sent ones', () => {
+    const v = new SnakeView();
+    v.push(frame(1, [{ ...snake(1, [0, 0]), idx: Uint16Array.from([0, 2, 3]), xy: Float32Array.from([0, 0, -10, 0, -14, 0]), total: 4 }]), 0);
+    const s = v.scene(INTERP_DELAY_MS, 0)!.snakes[0];
+    expect(s.n).toBe(4);
+    expect(Array.from(s.buf.subarray(0, 12))).toEqual([3, -14, 0, 2, -10, 0, 1, -5, 0, 0, 0, 0]);
+  });
+
+  it('pairs points by index when the visible part of the body changes, and grows buffers', () => {
+    const v = new SnakeView();
+    const long = (x: number, from: number, n: number) => ({
+      ...snake(1, [0, 0]),
+      idx: Uint16Array.from({ length: n }, (_, i) => from + i),
+      xy: Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? 0 : x - (from + i / 2) * 5)),
+      total: 200,
+    });
+    v.push(frame(1, [long(0, 3, 10)]), 0);
+    v.push(frame(2, [long(10, 0, 40)]), SNAKE_TICK_MS);
+    const s = v.scene(SNAKE_TICK_MS / 2 + INTERP_DELAY_MS, 0)!.snakes[0];
+    expect(s.n).toBe(40);
+    expect(s.buf.length).toBeGreaterThanOrEqual(120);
+    // point 5 is in both frames: halfway between 0-25 and 10-25
+    const at = (idx: number) => {
+      for (let i = 0; i < s.n; i++) if (s.buf[i * 3] === idx) return s.buf[i * 3 + 1];
+      return Number.NaN;
+    };
+    expect(at(5)).toBeCloseTo(-20);
+    // the head was off screen before: shown where it is now
+    expect(at(0)).toBeCloseTo(10);
+    expect(headOf({ ...s, n: 0 })).toBeNull();
   });
 
   it('resets the clock and buffers', () => {
@@ -101,11 +149,11 @@ describe('SnakeView network smoothing', () => {
     v.push(frame(1, [snake(1, [0, 0])]), 0);
     v.push(frame(2, [snake(1, [10, 0])]), SNAKE_TICK_MS);
     // half a tick after the newest frame should be shown: extrapolated to x = 15
-    const head = v.scene(SNAKE_TICK_MS * 1.5 + INTERP_DELAY_MS, 0)!.snakes[0].pts.at(-1)!;
-    expect(head[1]).toBeCloseTo(15);
+    const head = headOf(v.scene(SNAKE_TICK_MS * 1.5 + INTERP_DELAY_MS, 0)!.snakes[0])!;
+    expect(head[0]).toBeCloseTo(15);
     // never more than 0.6 of a tick ahead
-    const far = v.scene(10_000, 0)!.snakes[0].pts.at(-1)!;
-    expect(far[1]).toBeCloseTo(16);
+    const far = headOf(v.scene(10_000, 0)!.snakes[0])!;
+    expect(far[0]).toBeCloseTo(16);
   });
 
   it('shows the arena further in the past when frames arrive late, then recovers slowly', () => {

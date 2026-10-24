@@ -1,15 +1,17 @@
 import { SNAKE_MAGNET, SNAKE_TICK_MS, type SnakeFrame, type SnakeFrameFoodIn, type SnakeMeta } from '@/contracts';
 
-/** Render point: [index along the body (0 = head), x, y]. */
-export type RenderPoint = [number, number, number];
-
 export interface RenderSnake {
   id: number;
   radius: number;
   angle: number;
   boost: boolean;
-  /** Tail first, head last (drawn on top). */
-  pts: RenderPoint[];
+  /** Points in `buf`. */
+  n: number;
+  /**
+   * Points tail first, head last (drawn on top), as [index along the body (0 = head), x, y]
+   * triples. The buffer is reused frame after frame: read it right away, never keep it.
+   */
+  buf: Float32Array;
   name: string;
   skin: number;
   isMe: boolean;
@@ -17,36 +19,11 @@ export interface RenderSnake {
   look: number;
 }
 
-/** A dying snake flashing out. */
-export interface Ghost {
-  pts: RenderPoint[];
-  radius: number;
-  skin: number;
-  t0: number;
-}
-
-/** A pellet flying into the head that ate it. */
-export interface Bit {
-  /** Pellet id (picks the stripe color of remains). */
-  id: number;
-  x: number;
-  y: number;
-  x0: number;
-  y0: number;
-  v: number;
-  c: number;
-  snakeId: number;
-  k: number;
-  t0: number;
-}
-
 export interface Scene {
   snakes: RenderSnake[];
   foods: SnakeFrameFoodIn[];
   cam: [number, number];
   me: RenderSnake | undefined;
-  ghosts: Ghost[];
-  bits: Bit[];
 }
 
 interface TimedFrame {
@@ -60,9 +37,6 @@ const MAX_DELAY_MS = 350;
 /** When the next frame is late, keep moving along the last motion for at most this much of a tick. */
 const MAX_EXTRAPOLATION = 0.6;
 const MAX_FRAMES = 30;
-const GHOST_MS = 500;
-const BIT_MS = 180;
-const MAX_BITS = 200;
 const TAU = Math.PI * 2;
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -73,9 +47,16 @@ export function lerpAngle(a: number, b: number, t: number) {
   return a + d * t;
 }
 
+/** Head (last triple) of a render snake, or null when the head is off screen. */
+export function headOf(s: RenderSnake): [number, number] | null {
+  const o = (s.n - 1) * 3;
+  return s.n && s.buf[o] === 0 ? [s.buf[o + 1], s.buf[o + 2]] : null;
+}
+
 /**
- * Everything the canvas needs, kept outside React: frame buffer with a
- * server clock estimate, interpolation, names/skins, and small effects.
+ * Everything the canvas needs, kept outside React: frame buffer with a server clock estimate
+ * and interpolation. Snakes and point buffers are pooled per snake id, so drawing 60 times a
+ * second creates almost no garbage (garbage collection pauses were the main stutter).
  */
 export class SnakeView {
   private frames: TimedFrame[] = [];
@@ -85,9 +66,16 @@ export class SnakeView {
   /** Current interpolation delay: grows fast when frames come late, shrinks slowly. */
   delay = INTERP_DELAY_MS;
   private meta = new Map<number, { name: string; skin: number }>();
-  private ghosts: Ghost[] = [];
-  private bits: Bit[] = [];
-  private last = new Map<number, RenderSnake>();
+  private pool = new Map<number, RenderSnake>();
+  private snakes: RenderSnake[] = [];
+  /** Last food list the server sent (it comes a few times a second, not every frame). */
+  private foodMap: Map<number, SnakeFrameFoodIn> | null = null;
+  /** Pellets a head already swallowed here, hidden until the next list arrives. */
+  private eaten = new Set<number>();
+  private foods: SnakeFrameFoodIn[] = [];
+  private foodsDirty = false;
+  /** Interpolated points of one snake, head first, before the in-between points are added. */
+  private scratch = new Float32Array(512);
   myId = 0;
   /** Own mass from the latest frame (0 while not playing). */
   myMass = 0;
@@ -106,8 +94,9 @@ export class SnakeView {
     this.offset = null;
     this.jitter = 0;
     this.delay = INTERP_DELAY_MS;
-    this.ghosts = [];
-    this.bits = [];
+    this.foodMap = null;
+    this.eaten.clear();
+    this.foods.length = 0;
   }
 
   setMeta(list: SnakeMeta[]): void {
@@ -128,45 +117,55 @@ export class SnakeView {
     this.jitter += (late - this.jitter) * (late > this.jitter ? 0.3 : 0.01);
     const target = Math.min(MAX_DELAY_MS, INTERP_DELAY_MS + this.jitter * 1.3);
     this.delay += (target - this.delay) * (target > this.delay ? 0.2 : 0.02);
-    const prev = this.latest;
-    if (prev) this.detectEaten(prev, frame, now);
     this.myMass = frame.myMass;
+    if (frame.foods) {
+      this.foodMap = frame.foods;
+      this.eaten.clear();
+      this.foodsDirty = true;
+    }
     this.frames.push({ time: frame.tick * SNAKE_TICK_MS, frame });
     if (this.frames.length > MAX_FRAMES) this.frames.shift();
   }
 
-  /** A snake died: if it was on screen it flashes out where it was. */
-  onDeath(snakeId: number, now = performance.now()): void {
-    const s = this.last.get(snakeId);
-    if (s) this.ghosts.push({ pts: s.pts, radius: s.radius, skin: s.skin, t0: now });
+  private renderSnake(id: number, n: number): RenderSnake {
+    let s = this.pool.get(id);
+    if (!s) {
+      s = { id, radius: 0, angle: 0, boost: false, n: 0, buf: new Float32Array(Math.max(48, n * 3)), name: '', skin: 0, isMe: false, look: 0 };
+      this.pool.set(id, s);
+    }
+    if (s.buf.length < n * 3) s.buf = new Float32Array(n * 6);
+    return s;
   }
 
-  /** Pellets that vanished next to a head were eaten: animate them flying in. */
-  private detectEaten(prev: SnakeFrame, cur: SnakeFrame, now: number): void {
-    const heads: [number, [number, number], number][] = [];
-    for (const s of cur.snakes.values()) {
-      const h = s.pts.get(0);
-      if (h) heads.push([s.id, h, s.radius]);
+  /**
+   * Pellets on screen: the last list from the server minus what a head swallowed since
+   * (the server only resends the list a few times a second).
+   */
+  private updateFoods(snakes: RenderSnake[]): void {
+    if (this.foodsDirty) {
+      this.foodsDirty = false;
+      this.foods.length = 0;
+      if (this.foodMap) for (const f of this.foodMap.values()) if (!this.eaten.has(f.id)) this.foods.push(f);
     }
-    if (!heads.length) return;
-    for (const f of prev.foods.values()) {
-      if (cur.foods.has(f.id)) continue;
-      const eater = heads.find(([, h, r]) => Math.hypot(f.x - h[0], f.y - h[1]) < r + SNAKE_MAGNET + 30);
-      if (eater)
-        this.bits.push({
-          x: f.x,
-          y: f.y,
-          x0: f.x,
-          y0: f.y,
-          v: f.v,
-          c: f.c,
-          id: f.id,
-          snakeId: eater[0],
-          k: 0,
-          t0: now,
-        });
+    let gone = false;
+    for (const s of snakes) {
+      const head = headOf(s);
+      if (!head) continue;
+      const reach = s.radius + SNAKE_MAGNET;
+      for (const f of this.foods) {
+        const dx = f.x - head[0];
+        const dy = f.y - head[1];
+        if (dx * dx + dy * dy <= reach * reach) {
+          this.eaten.add(f.id);
+          gone = true;
+        }
+      }
     }
-    if (this.bits.length > MAX_BITS) this.bits.splice(0, this.bits.length - MAX_BITS);
+    if (gone) {
+      let w = 0;
+      for (const f of this.foods) if (!this.eaten.has(f.id)) this.foods[w++] = f;
+      this.foods.length = w;
+    }
   }
 
   /** Interpolated scene at local time `now`; null before the first frame. */
@@ -185,55 +184,74 @@ export class SnakeView {
     const a0 = f0.frame;
     const a1 = f1.frame;
 
-    const snakes: RenderSnake[] = [];
-    const last = new Map<number, RenderSnake>();
+    const snakes = this.snakes;
+    snakes.length = 0;
+    let me: RenderSnake | undefined;
     for (const b of a1.snakes.values()) {
       const a = a0.snakes.get(b.id);
-      const pts: RenderPoint[] = [];
-      for (const [idx, p1] of b.pts) {
-        const p0 = a?.pts.get(idx) ?? p1;
-        pts.push([idx, lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t)]);
+      const sent = b.idx.length;
+      if (this.scratch.length < sent * 2) this.scratch = new Float32Array(sent * 4);
+      const xy = this.scratch;
+      // Both index lists grow along the body: walk them together to pair each point with its past self.
+      let j = 0;
+      let n = sent;
+      for (let k = 0; k < sent; k++) {
+        const idx = b.idx[k];
+        const x1 = b.xy[k * 2];
+        const y1 = b.xy[k * 2 + 1];
+        let x0 = x1;
+        let y0 = y1;
+        if (a) {
+          while (j < a.idx.length && a.idx[j] < idx) j++;
+          if (j < a.idx.length && a.idx[j] === idx) {
+            x0 = a.xy[j * 2];
+            y0 = a.xy[j * 2 + 1];
+          }
+        }
+        xy[k * 2] = x0 + (x1 - x0) * t;
+        xy[k * 2 + 1] = y0 + (y1 - y0) * t;
+        if (k && idx - b.idx[k - 1] === 2) n++;
       }
-      pts.reverse();
-      const meta = this.meta.get(b.id) ?? { name: '', skin: 0 };
-      const isMe = b.id === this.myId;
-      const angle = a ? lerpAngle(a.angle, b.angle, t) : b.angle;
-      const s: RenderSnake = {
-        id: b.id,
-        radius: a ? lerp(a.radius, b.radius, t) : b.radius,
-        angle,
-        boost: b.boost,
-        pts,
-        name: meta.name,
-        skin: meta.skin,
-        isMe,
-        look: isMe ? look : angle,
-      };
+      // The server sends every other point: the one in between goes halfway.
+      const s = this.renderSnake(b.id, n);
+      const buf = s.buf;
+      let o = 0;
+      for (let k = sent - 1; k >= 0; k--) {
+        buf[o] = b.idx[k];
+        buf[o + 1] = xy[k * 2];
+        buf[o + 2] = xy[k * 2 + 1];
+        o += 3;
+        if (k && b.idx[k] - b.idx[k - 1] === 2) {
+          buf[o] = b.idx[k] - 1;
+          buf[o + 1] = (xy[k * 2] + xy[k * 2 - 2]) / 2;
+          buf[o + 2] = (xy[k * 2 + 1] + xy[k * 2 - 1]) / 2;
+          o += 3;
+        }
+      }
+      const meta = this.meta.get(b.id);
+      s.n = n;
+      s.radius = a ? lerp(a.radius, b.radius, t) : b.radius;
+      s.angle = a ? lerpAngle(a.angle, b.angle, t) : b.angle;
+      s.boost = b.boost;
+      s.name = meta?.name ?? '';
+      s.skin = meta?.skin ?? 0;
+      s.isMe = b.id === this.myId;
+      s.look = s.isMe ? look : s.angle;
+      if (s.isMe) me = s;
       snakes.push(s);
-      last.set(b.id, s);
     }
-    this.last = last;
+    // Snakes that left the screen give their buffers back.
+    if (this.pool.size > snakes.length + 16) for (const id of this.pool.keys()) if (!a1.snakes.has(id)) this.pool.delete(id);
     // Bigger ones below, mine always on top.
     snakes.sort((x, y) => Number(x.isMe) - Number(y.isMe) || y.radius - x.radius);
 
-    for (const b of this.bits) {
-      b.k = Math.min(1, (now - b.t0) / BIT_MS);
-      const h = last.get(b.snakeId)?.pts.at(-1);
-      if (h) {
-        b.x = lerp(b.x0, h[1], b.k);
-        b.y = lerp(b.y0, h[2], b.k);
-      }
-    }
-    this.bits = this.bits.filter((b) => b.k < 1);
-    this.ghosts = this.ghosts.filter((g) => now - g.t0 < GHOST_MS);
+    this.updateFoods(snakes);
 
     return {
       snakes,
-      foods: [...a1.foods.values()],
+      foods: this.foods,
       cam: [lerp(a0.camX, a1.camX, t), lerp(a0.camY, a1.camY, t)],
-      me: last.get(this.myId),
-      ghosts: this.ghosts,
-      bits: this.bits,
+      me,
     };
   }
 }
