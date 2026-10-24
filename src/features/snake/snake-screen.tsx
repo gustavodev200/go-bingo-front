@@ -1,10 +1,10 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Copy, Crown, DoorOpen, Globe, Loader2, Lock, Share2, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { Bot, ChevronLeft, ChevronRight, Copy, Crown, DoorOpen, Globe, Loader2, Lock, Minus, Plus, Share2, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { CPU_WIN_COINS, SNAKE_CPU_FILL, SNAKE_FIRST_TEAM_SKIN, SNAKE_MAX_PLAYERS, SNAKE_MIN_PLAYERS, SNAKE_SKIN_NAMES, SNAKE_SKINS, snakeViewScaleFor, type SnakeRoomState } from '@/contracts';
+import { CPU_WIN_COINS, SNAKE_FIRST_TEAM_SKIN, SNAKE_MAX_BOTS, SNAKE_MAX_PLAYERS, SNAKE_MIN_PLAYERS, SNAKE_SKIN_NAMES, SNAKE_SKINS, snakeViewScaleFor, type SnakeRoomState } from '@/contracts';
 import { Coins } from '@/components/stage/coin';
 import { Button } from '@/components/ui/button';
 import { ConnectionBanner } from '@/features/game/connection-banner';
@@ -15,7 +15,7 @@ import { SnakeInput, type PadLike } from './input';
 import { isMuted, sfx, toggleMute, unlockAudio } from './media/audio';
 import { drawMinimap, drawSkinPreview, initialQuality, QualityGovernor, qualityFor, SnakeRenderer } from './media/renderer';
 import { useSnakeStore, type SnakeDeath, type SnakeExit } from './store';
-import { SnakeView } from './view';
+import { headOf, SnakeView } from './view';
 
 /** World units across the longer screen side at the closest zoom. */
 const BASE_VIEW = 1200;
@@ -222,6 +222,33 @@ function RoomPanel({ room, actions }: { room: SnakeRoomState; actions: SnakeActi
           {room.players.length}/{SNAKE_MAX_PLAYERS}
         </span>
       </div>
+      <div className="flex items-center gap-2 text-sm">
+        <Bot aria-hidden className="size-4 text-sky-300" />
+        <span className="flex-1 font-semibold">Cobras da CPU</span>
+        {isHost ? (
+          <span className="flex items-center gap-1">
+            <Button type="button" variant="secondary" size="icon" className="size-8 rounded-full" aria-label="Menos CPU" disabled={room.bots <= 0} onClick={() => void actions.setBots(room.bots - 1)}>
+              <Minus aria-hidden className="size-4" />
+            </Button>
+            <b className="w-6 text-center tabular-nums" aria-label={`${room.bots} CPUs`}>
+              {room.bots}
+            </b>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              className="size-8 rounded-full"
+              aria-label="Mais CPU"
+              disabled={room.bots >= SNAKE_MAX_BOTS}
+              onClick={() => void actions.setBots(room.bots + 1)}
+            >
+              <Plus aria-hidden className="size-4" />
+            </Button>
+          </span>
+        ) : (
+          <b className="tabular-nums">{room.bots}</b>
+        )}
+      </div>
       <ul aria-label="Jogadores na sala" className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
         {room.players.map((p) => (
           <li key={p.userId} className={cn('flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold', !p.connected && 'opacity-50')}>
@@ -295,9 +322,9 @@ function Menu({
               </b>
               <span className="text-muted-foreground text-xs">A partida começa com pelo menos {SNAKE_MIN_PLAYERS} pessoas. Compartilhe o código da sala!</span>
             </div>
-          ) : online < SNAKE_CPU_FILL ? (
+          ) : room.bots > 0 ? (
             <p className="text-xs text-sky-200">
-              Pouca gente na sala: cobras da CPU completam a arena. Derrubar uma CPU vale <Coins amount={CPU_WIN_COINS} className="align-middle" /> (sem ranking).
+              {room.bots} {room.bots === 1 ? 'cobra da CPU' : 'cobras da CPU'} na arena. Derrubar uma CPU vale <Coins amount={CPU_WIN_COINS} className="align-middle" /> (sem ranking).
             </p>
           ) : null}
           <Button size="lg" className="h-14 rounded-2xl text-xl [@media(max-height:500px)]:h-11" disabled={busy || waiting} onClick={onPlay}>
@@ -559,6 +586,7 @@ export function SnakeRoomScreen({ code }: { code: string }) {
     let sentView: [number, number] = [0, 0];
     const sent = { a: Number.NaN, b: false, t: 0 };
     let lastMass = 0;
+    let shownScore = '';
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -581,8 +609,8 @@ export function SnakeRoomScreen({ code }: { code: string }) {
         actions.viewSize(vw, vh);
       }
       if (scene) {
-        const head = me?.pts.at(-1);
-        if (head) cam = [head[1], head[2]];
+        const head = me ? headOf(me) : null;
+        if (head) cam = head;
         else {
           const far = Math.hypot(scene.cam[0] - cam[0], scene.cam[1] - cam[1]) > 2000;
           const k = far ? 1 : Math.min(1, dt * 4);
@@ -600,7 +628,12 @@ export function SnakeRoomScreen({ code }: { code: string }) {
           sent.t = now;
         }
         if (view.myMass > lastMass && lastMass > 0) sfx('eat');
-        if (scoreRef.current) scoreRef.current.textContent = String(view.myMass);
+        // Only touch the DOM when the number changes (a write every frame forces style work).
+        const score = String(view.myMass);
+        if (scoreRef.current && score !== shownScore) {
+          scoreRef.current.textContent = score;
+          shownScore = score;
+        }
       }
       lastMass = view.myMass;
 
@@ -608,11 +641,8 @@ export function SnakeRoomScreen({ code }: { code: string }) {
         cam,
         scale,
         arenaR: arenaRef.current,
-        time: now,
         snakes: scene?.snakes ?? [],
         foods: scene?.foods ?? [],
-        ghosts: scene?.ghosts ?? [],
-        bits: scene?.bits ?? [],
       });
       if (!document.hidden && governor.sample(dtMs, performance.now() - workStart)) {
         quality = qualityFor(governor.level);

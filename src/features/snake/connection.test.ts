@@ -14,6 +14,7 @@ const room = (extra: Partial<SnakeRoomState> = {}): SnakeRoomState => ({
   code: 'ABC234',
   isPublic: true,
   hostId: 'u1',
+  bots: 0,
   players: [{ userId: 'u1', nickname: 'Ana', character: null, connected: true, playing: false }],
   version: 1,
   ...extra,
@@ -80,6 +81,10 @@ describe('useSnakeRoom', () => {
     socket.acks.set('snake:set_visibility', { ok: false, error: { code: 'NOT_HOST', message: 'Só o anfitrião' } });
     await act(() => hook.result.current.setVisibility(false));
     expect(toastError).toHaveBeenCalledWith('Só o anfitrião');
+    socket.acks.set('snake:set_bots', { ok: false, error: { code: 'NOT_HOST', message: 'Só o anfitrião escolhe as CPUs' } });
+    await act(() => hook.result.current.setBots(3));
+    expect(socket.emitted.find((e) => e.event === 'snake:set_bots')?.payload).toEqual({ count: 3 });
+    expect(toastError).toHaveBeenCalledWith('Só o anfitrião escolhe as CPUs');
     socket.acks.set('snake:leave', { ok: false, error: { code: 'NOT_IN_ROOM', message: 'fora' } });
     await act(() => hook.result.current.leave());
     expect(useSnakeStore.getState().exit?.reason).toBe('left');
