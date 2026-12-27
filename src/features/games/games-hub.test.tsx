@@ -40,6 +40,11 @@ describe('GamesHub', () => {
     expect(within(card).getByText('Disponível')).toBeInTheDocument();
   });
 
+  it('lists the Reinos da Mata leading to the kingdom', () => {
+    render(<GamesHub />);
+    expect(screen.getByRole('link', { name: 'Jogar Reinos da Mata' })).toHaveAttribute('href', '/reinos');
+  });
+
   it('lists the Truco leading to its lobby', () => {
     render(<GamesHub />);
     const card = screen.getByRole('link', { name: 'Jogar Truco' });
