@@ -7,6 +7,7 @@ import { TacadaArt } from '@/features/tacada/tacada-art';
 import { DominoArt } from '@/features/domino/domino-art';
 import { GauderioArt } from '@/features/gauderio/gauderio-art';
 import { InfiltradoArt } from '@/features/infiltrado/infiltrado-art';
+import { ReinosArt } from '@/features/reinos/reinos-art';
 import { SnakeArt } from '@/features/snake/snake-art';
 import { TrucoArt } from '@/features/truco/truco-art';
 import { UnoArt } from '@/features/uno/uno-art';
@@ -149,5 +150,15 @@ export const GAMES: readonly Game[] = [
     tags: ['4 a 15 jogadores', 'Dedução', 'Salas públicas', 'Tempo real'],
     glow: '#22d3ee',
     Art: InfiltradoArt,
+  },
+  {
+    id: 'reinos',
+    name: 'Reinos da Mata',
+    description: 'Construa sua vila na clareira encantada, treine a bicharada e invada os reinos de outros jogadores. Com clãs e guerras.',
+    href: '/reinos',
+    status: 'available',
+    tags: ['Estratégia', 'Vila e invasões', 'Clãs e guerras'],
+    glow: '#65a30d',
+    Art: ReinosArt,
   },
 ];
