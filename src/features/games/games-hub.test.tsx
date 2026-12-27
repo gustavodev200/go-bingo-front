@@ -116,6 +116,13 @@ describe('GamesHub', () => {
     expect(card).toHaveAttribute('href', '/infiltrado');
     expect(within(card).getByText('4 a 15 jogadores')).toBeInTheDocument();
   });
+
+  it('lists Maré Brava leading to its islands', () => {
+    render(<GamesHub />);
+    const card = screen.getByRole('link', { name: 'Jogar Maré Brava' });
+    expect(card).toHaveAttribute('href', '/mare');
+    expect(within(card).getByText('Mundo aberto')).toBeInTheDocument();
+  });
 });
 
 describe('GameCard', () => {

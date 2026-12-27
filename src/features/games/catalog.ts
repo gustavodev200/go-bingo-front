@@ -7,6 +7,7 @@ import { TacadaArt } from '@/features/tacada/tacada-art';
 import { DominoArt } from '@/features/domino/domino-art';
 import { GauderioArt } from '@/features/gauderio/gauderio-art';
 import { InfiltradoArt } from '@/features/infiltrado/infiltrado-art';
+import { MareArt } from '@/features/mare/mare-art';
 import { SnakeArt } from '@/features/snake/snake-art';
 import { TrucoArt } from '@/features/truco/truco-art';
 import { UnoArt } from '@/features/uno/uno-art';
@@ -149,5 +150,15 @@ export const GAMES: readonly Game[] = [
     tags: ['4 a 15 jogadores', 'Dedução', 'Salas públicas', 'Tempo real'],
     glow: '#22d3ee',
     Art: InfiltradoArt,
+  },
+  {
+    id: 'mare',
+    name: 'Maré Brava',
+    description: 'Sobrevivência em primeira pessoa numa ilha abandonada: colete, fabrique, erga sua base, explore as ruínas e dispute território.',
+    href: '/mare',
+    status: 'available',
+    tags: ['Até 30 jogadores', 'Sobrevivência', 'Mundo aberto', 'Tempo real'],
+    glow: '#e8743c',
+    Art: MareArt,
   },
 ];
