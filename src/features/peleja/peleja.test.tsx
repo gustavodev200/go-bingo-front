@@ -10,7 +10,7 @@ const socket = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('@/lib/socket', () => ({ createSocket: () => socket.current }));
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
-const DECK: PelejaCardId[] = ['barro', 'rendeira', 'calangos', 'urubus', 'bode', 'buscape', 'vaqueiro', 'carranca'];
+const DECK: PelejaCardId[] = ['lanceiros', 'cacadoras', 'ladroes', 'corvos', 'javali', 'frasco', 'cavaleiro', 'balista'];
 const me = (over: Partial<PelejaMe> = {}): PelejaMe =>
   ({
     now: Date.now(),
@@ -27,7 +27,7 @@ const me = (over: Partial<PelejaMe> = {}): PelejaMe =>
     season: { key: '2026-12', points: 0, endsAt: Date.now() + 1000 },
     offers: [],
     requests: 0,
-    state: { cards: Object.fromEntries([...DECK, 'zabumba'].map((c) => [c, { l: 1, n: 0 }])), decks: [DECK, DECK, DECK], deck: 0, packs: { feira: 1, diario: 0, patente: 0 }, day: { daily: false }, tutorial: true },
+    state: { cards: Object.fromEntries([...DECK, 'carrasco'].map((c) => [c, { l: 1, n: 0 }])), decks: [DECK, DECK, DECK], deck: 0, packs: { feira: 1, diario: 0, patente: 0 }, day: { daily: false }, tutorial: true },
     ...over,
   }) as unknown as PelejaMe;
 const live = (over: Partial<PelejaLive> = {}): PelejaLive => ({
@@ -40,7 +40,7 @@ const live = (over: Partial<PelejaLive> = {}): PelejaLive => ({
   ],
   tick: 0,
   log: [],
-  hand: { cards: ['barro', 'rendeira', 'calangos', 'urubus'], next: 'bode' },
+  hand: { cards: ['lanceiros', 'cacadoras', 'ladroes', 'corvos'], next: 'javali' },
   ...over,
 });
 
@@ -66,12 +66,12 @@ async function start() {
 }
 const ops = () => fake.emitted.map((e) => (e.payload as { op: string }).op);
 
-describe('Peleja', () => {
+describe('Coroa de Cinzas', () => {
   it('shows the home with rank, packs, the ways to play and the manual', async () => {
     await start();
-    expect(screen.getByText('Aprendiz III')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pelejar/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Envelope da Feira/ })).toBeEnabled();
+    expect(screen.getByText('Escudeiro III')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Duelar/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Baú de Guerra/ })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: /Manual/ }));
     expect(screen.getByRole('dialog', { name: 'Manual' })).toHaveTextContent('duelo de cartas ao vivo');
   });
@@ -91,7 +91,7 @@ describe('Peleja', () => {
 
   it('leaves the queue when the player cancels', async () => {
     await start();
-    fireEvent.click(screen.getByRole('button', { name: /Pelejar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Duelar/ }));
     const wait = await screen.findByRole('dialog', { name: 'Esperando rival' });
     fireEvent.click(within(wait).getByRole('button', { name: 'Cancelar' }));
     await waitFor(() => expect(ops()).toEqual(expect.arrayContaining(['queue', 'leave'])));
@@ -108,12 +108,12 @@ describe('Peleja', () => {
   it('enters the match, shows the hand and then the result', async () => {
     await start();
     act(() => fake.fire(PelejaEvents.MATCH, live()));
-    expect(screen.getByRole('button', { name: 'Rendeira, fôlego 3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Caçadoras do Bosque, mana 3' })).toBeInTheDocument();
     const end: PelejaEnd = { id: 'm1', mode: 'friend', side: 0, verdict: { winner: 0, crowns: [3, 0], tick: 10 } as PelejaEnd['verdict'], gaveUp: false, rival: live().players[1], trophies: 0, coins: 0, pack: null, promoted: null };
     act(() => fake.fire(PelejaEvents.END, end));
     expect(screen.getByRole('dialog', { name: 'Resultado' })).toHaveTextContent('Vitória!');
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(screen.getByRole('button', { name: /Pelejar/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Duelar/ })).toBeInTheDocument();
   });
 });
 
@@ -131,7 +131,7 @@ describe('partida no aparelho', () => {
     while (sim.tick < tick) sim.step();
     return sim.hash();
   };
-  const move = { t: 30, side: 1 as const, card: 'barro' as const, level: 5, x: 400, y: 900 };
+  const move = { t: 30, side: 1 as const, card: 'lanceiros' as const, level: 5, x: 400, y: 900 };
 
   it('matches the server even when a move arrives late', () => {
     duel.start(live());
@@ -160,15 +160,15 @@ describe('partida no aparelho', () => {
     expect(ops()).toContain('hello');
   });
 
-  it('refuses to play without breath or outside the allowed side', () => {
+  it('refuses to play without mana or outside the allowed side', () => {
     duel.start(live());
     at(5);
     duel.advance();
-    expect(duel.play('barro', 400, 300)).toBe(false);
+    expect(duel.play('lanceiros', 400, 300)).toBe(false);
     expect(useDuel.getState().note).toBe('Aí não dá!');
-    expect(duel.play('barro', 400, 2000)).toBe(true);
-    // O fôlego da primeira já ficou reservado.
-    expect(duel.play('rendeira', 400, 2000)).toBe(false);
-    expect(useDuel.getState().note).toBe('Falta fôlego!');
+    expect(duel.play('lanceiros', 400, 2000)).toBe(true);
+    // A mana da primeira já ficou reservada.
+    expect(duel.play('cacadoras', 400, 2000)).toBe(false);
+    expect(useDuel.getState().note).toBe('Falta mana!');
   });
 });

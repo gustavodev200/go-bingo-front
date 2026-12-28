@@ -1,34 +1,28 @@
-import { PELEJA_CARDS, PELEJA_CROSSINGS, PELEJA_FIELD, PELEJA_TICK_MS, PELEJA_YARD, pelejaBody, pelejaRank, type PelejaBodyId, type PelejaCardId, type PelejaFx, type PelejaSide, type PelejaUnit } from '@/contracts';
-import { C, INK, PAPER, TEAM, type Ctx } from './art/brush';
-import { paintField, themeFor } from './art/field';
+import { PELEJA_CARDS, PELEJA_CROSSINGS, PELEJA_FIELD, PELEJA_TICK_MS, PELEJA_YARD, pelejaBody, pelejaRank, type PelejaBodyId, type PelejaCardId, type PelejaFx, type PelejaShot, type PelejaSide, type PelejaUnit } from '@/contracts';
+import { Brush, C, INK, mix, TEAM, type Ctx } from './art/brush';
+import { paintField, paintRunes, themeFor } from './art/field';
 import { puppet } from './art/puppets';
+import type { Pose } from './art/rig';
 import { sfx } from './audio';
 import { duel, useDuel } from './duel';
+import { Effects, fire, shine } from './fx';
 
-/** Altura de cada boneco no campo, em unidades (o desenho tem ~115). */
+/** Altura de cada boneco no campo, em unidades (o desenho tem ~100). */
 const SIZE: Partial<Record<PelejaBodyId, number>> = {
-  calangos: 1.75, urubus: 1.7, barro: 1.75, rendeira: 1.75, boi: 2.35, zabumba: 2.05, boitata: 2.15, bode: 1.95, violeiro: 2.05, coreto: 2.1, saci: 1.65, perna: 1.55,
+  ladroes: 1.72, corvos: 1.55, lanceiros: 1.95, cacadoras: 1.95, rei: 2.75, carrasco: 2.4, dragao: 2.45, javali: 2.05, cavaleiro: 2.05, princesa: 1.95, cervo: 1.95, torre: 2.05, castelo: 2.1, balista: 1.9, taverna: 1.85, braseiro: 1.8, lobisomem: 2.25,
 }; // prettier-ignore
-const sizeOf = (b: PelejaBodyId) => (SIZE[b] ?? 1.85) * (b === 'violeiro' || b === 'coreto' ? 1 : 1.12);
-/** Cor do que cada um atira. */
-const SHOT: Partial<Record<PelejaBodyId, string>> = { mula: C.fire, iara: C.teal, carranca: C.clay, rendeira: C.bone, curupira: C.bone, caipora: C.bone };
-const FLY = 120;
+const sizeOf = (b: PelejaBodyId) => SIZE[b] ?? 2.1;
+/** Topo do desenho, para a barra de vida não cobrir o rosto. */
+const TOP: Partial<Record<PelejaBodyId, number>> = { cavaleiro: 136, princesa: 142, cervo: 142, dragao: 128, arquimago: 134, gargula: 122, bruxa: 122, rei: 122, taverna: 122, braseiro: 122, lanceiros: 116, javali: 92, corvos: 96 };
+const FLY = 110;
+/** Tiques de preparo antes do golpe e de volta depois dele. */
+const WIND = 5;
+const BACK = 6;
+type Bolt = 'arrow' | 'heavy' | 'fire' | 'frost' | 'orb';
+const SHOT: Partial<Record<PelejaBodyId, Bolt>> = { piromante: 'fire', bruxa: 'frost', balista: 'heavy', castelo: 'orb' };
+/** Som e cor do golpe de quem bate de perto. */
+const BLADE: Partial<Record<PelejaBodyId, string>> = { rei: '#5dffc0', conde: '#ff3b5c', lobisomem: '#ffb02f', corsaria: '#d6f0ff', dancarina: '#ffd977', arquimago: C.arcane };
 
-interface Bit {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  z: number;
-  vz: number;
-  spin: number;
-  born: number;
-  life: number;
-  size: number;
-  color: string;
-  kind: 'paper' | 'ring' | 'puff' | 'spark' | 'text';
-  text?: string;
-}
 export const isLite = () => {
   try {
     return localStorage.getItem('peleja.lite') === '1';
@@ -44,10 +38,14 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
   let field: HTMLCanvasElement | null = null;
   let view = { w: 0, h: 0, dpr: 1, k: 0.2, x: 0, y: 0 };
   const seen = new Map<number, { x: number; y: number; px: number; py: number; tick: number }>();
-  let bits: Bit[] = [];
-  let shake = 0;
   const lite = isLite();
   const calm = lite || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const effects = new Effects(calm, (ctx, id, team, x, y, face, tilt, sy) => drawPuppet(ctx, id, team, x, y, face, sizeOf(id), { k: 'hit', f: 0.2 }, { tilt, sy }));
+  /** Último golpe já mostrado de cada boneco e última leva de cada chuva de pedras. */
+  const swung = new Map<number, number>();
+  const waves = new WeakMap<object, number>();
+  const mounted = performance.now();
+  let lastDust = 0;
   const PAD_Y = 200;
   let padX = 100;
   const theme = themeFor(pelejaRank(duel.live?.players[duel.side].trophies ?? 0).tier);
@@ -60,7 +58,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     const dpr = Math.min(lite ? 1.25 : 2, window.devicePixelRatio || 1);
     const k = Math.min(box.width / (PELEJA_FIELD.w + 20), box.height / (PELEJA_FIELD.h + 230));
     const next = { w: box.width, h: box.height, dpr, k, x: (box.width - PELEJA_FIELD.w * k) / 2, y: (box.height - PELEJA_FIELD.h * k) / 2 + 80 * k };
-    // O sertão em volta cobre a sobra da tela.
+    // A floresta em volta cobre a sobra da tela.
     const need = Math.ceil(Math.max(0, next.x) / k) + 40;
     const same = field && next.k === view.k && next.dpr === view.dpr && need <= padX;
     view = next;
@@ -120,184 +118,338 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
   stageDrag = drag;
 
   // ----- Efeitos ------------------------------------------------------------
-  const scrap = (x: number, y: number, n: number, colors: string[], power = 1) => {
-    if (calm) n = Math.ceil(n / 3);
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = (90 + Math.random() * 260) * power;
-      bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, z: 40, vz: 260 + Math.random() * 320 * power, spin: Math.random() * 9, born: performance.now(), life: 650 + Math.random() * 400, size: 16 + Math.random() * 18, color: colors[i % colors.length], kind: 'paper' });
-    }
-  };
-  const ring = (x: number, y: number, size: number, color: string, life = 420) => bits.push({ x, y, vx: 0, vy: 0, z: 0, vz: 0, spin: 0, born: performance.now(), life, size, color, kind: 'ring' });
+  const colorOf = (side: PelejaSide) => TEAM[side === duel.side ? 0 : 1];
 
   function consume(f: PelejaFx) {
     if (f.k === 'yard') {
       if (f.side >= 0) {
         const mine = f.side === duel.side;
-        ring(PELEJA_YARD.x, PELEJA_YARD.y, 300, TEAM[mine ? 0 : 1], 800);
+        const color = TEAM[mine ? 0 : 1];
+        effects.ring(PELEJA_YARD.x, PELEJA_YARD.y, 320, color, 800);
+        effects.rise(PELEJA_YARD.x, PELEJA_YARD.y, 22, color, 150, 24);
         if (mine) sfx('yard');
-        duel.say(mine ? 'Terreiro é seu: fôlego mais rápido!' : 'O rival tomou o terreiro');
+        duel.say(mine ? 'O círculo é seu: mana mais rápida!' : 'O rival tomou o círculo de runas');
       }
       return;
     }
     const [x, y] = seenAt(f.x, f.y);
-    const own = TEAM[f.side === duel.side ? 0 : 1];
-    if (f.k === 'hit') {
-      sfx('hit');
-      const def = pelejaBody(f.body);
-      if (def.splash) ring(x, y, def.splash, f.body === 'mula' ? C.fire : f.body === 'iara' ? C.teal : PAPER, 300);
-      else if (!calm) bits.push({ x, y: y - 40, vx: 0, vy: 0, z: 0, vz: 0, spin: Math.random() * 3, born: performance.now(), life: 170, size: 46, color: PAPER, kind: 'spark' });
-    } else if (f.k === 'drop') {
+    const own = colorOf(f.side);
+    if (f.k === 'hit') hit(f.body, x, y, own);
+    else if (f.k === 'drop') {
       if (f.side !== duel.side) sfx('drop');
-      ring(x, y, f.body === 'saci' ? 240 : 130, own);
-      scrap(x, y, 8, [PAPER, own], 0.7);
-    } else if (f.k === 'die') scrap(x, y, 12, [PAPER, own, C.flame]);
+      effects.ring(x, y, 150, own);
+      if (f.body === 'arquimago') {
+        effects.bolt(x, y, C.arcane);
+        effects.glow(x, y - 60, 330, C.arcane, 520);
+        effects.ring(x, y, 250, C.arcane, 620);
+        effects.sparks(x, y, 18, C.arcane, 1.2, 26);
+        effects.quake(0.35);
+        sfx('thunder');
+      }
+    } else if (f.k === 'die') die(f.body, f.side, x, y, own);
     else if (f.k === 'rise') {
-      ring(x, y, 220, C.flame, 700);
-      scrap(x, y, 22, [C.flame, C.pink, C.teal, PAPER], 1.3);
-      sfx('fresh');
+      effects.ring(x, y, 260, '#3fffb0', 800);
+      effects.glow(x, y - 80, 330, '#3fffb0', 900);
+      effects.rise(x, y, 34, '#5dffc0', 100, 26);
+      effects.quake(0.4);
+      sfx('undead');
     } else if (f.k === 'tower') {
-      shake = 1;
+      effects.quake(f.tower === 3 ? 1 : 0.8);
+      effects.flash = calm ? 0 : f.tower === 3 ? 0.9 : 0.45;
       sfx('tower');
-      ring(x, y, 420, C.flame, 800);
-      scrap(x, y, 46, [own, PAPER, C.flame, C.clay], 1.8);
+      effects.boom(x, y - 90, f.tower === 3 ? 480 : 340, C.fire, C.flame);
+      effects.chunks(x, y, f.tower === 3 ? 64 : 42, ['#8e90a4', '#6f7287', '#a9abbd', own], 1.5);
+      effects.dust(x, y, 16, 190, '#b9b2b8');
       duel.say(f.side === duel.side ? 'Você perdeu uma torre!' : 'Torre no chão!');
     } else if (f.k === 'spell') {
-      const s = PELEJA_CARDS[f.card].spell!;
-      sfx(f.card === 'buscape' ? 'boom' : 'spell');
-      ring(x, y, s.radius, f.card === 'frevo' ? C.flame : f.card === 'rede' ? C.teal : C.fire, 520);
-      if (f.card === 'buscape') scrap(x, y, 24, [C.fire, C.flame, PAPER], 1.4);
-      if (f.card === 'frevo') scrap(x, y, 26, ['#d8341f', C.flame, C.leaf, '#1f66ad'], 1.2);
+      const r = PELEJA_CARDS[f.card].spell!.radius;
+      if (f.card === 'frasco') {
+        effects.boom(x, y, r * 1.15, C.fire, '#b9ff7a');
+        effects.chunks(x, y, 10, ['#bfe3da', '#57d06a'], 0.9);
+        effects.quake(0.45);
+        sfx('boom');
+      } else if (f.card === 'raizes') {
+        effects.roots(x, y, r, 90 * PELEJA_TICK_MS);
+        effects.ring(x, y, r, '#5fe08a', 700);
+        effects.rise(x, y, 20, '#8dffb0', r * 0.8, 20);
+        effects.chunks(x, y, 12, ['#5a4032', '#3f2d26'], 0.8);
+        sfx('roots');
+      } else if (f.card === 'bencao') {
+        effects.glow(x, y, r * 1.7, C.flame, 800);
+        effects.ring(x, y, r, C.flame, 800);
+        effects.rise(x, y, 34, '#ffe9a8', r * 0.8, 24);
+        sfx('holy');
+      } else sfx('spell');
     }
   }
 
-  // ----- Desenho ------------------------------------------------------------
-  function drawBits(ctx: Ctx, now: number) {
-    bits = bits.filter((b) => now - b.born < b.life);
-    for (const b of bits) {
-      const age = (now - b.born) / b.life;
-      const s = (now - b.born) / 1000;
-      ctx.save();
-      if (b.kind === 'ring') {
-        ctx.globalAlpha = (1 - age) * 0.9;
-        ctx.lineWidth = 22 * (1 - age) + 3;
-        ctx.strokeStyle = b.color;
-        ctx.beginPath();
-        ctx.ellipse(b.x, b.y, b.size * (0.35 + 0.65 * Math.sqrt(age)), b.size * (0.35 + 0.65 * Math.sqrt(age)) * 0.86, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (b.kind === 'spark') {
-        ctx.translate(b.x, b.y);
-        ctx.rotate(b.spin);
-        ctx.fillStyle = b.color;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        for (let i = 0; i < 8; i++) {
-          const r = i % 2 ? b.size * 0.3 : b.size * (0.6 + age * 0.5);
-          ctx.lineTo(Math.cos((i / 8) * Math.PI * 2) * r, Math.sin((i / 8) * Math.PI * 2) * r);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        const z = Math.max(0, b.z + b.vz * s - 700 * s * s);
-        ctx.globalAlpha = age > 0.7 ? (1 - age) / 0.3 : 1;
-        ctx.translate(b.x + b.vx * s, b.y + b.vy * s - z);
-        ctx.rotate(b.spin + s * 6);
-        ctx.fillStyle = b.color;
-        ctx.fillRect(-b.size / 2, -b.size / 3, b.size, b.size * 0.66);
+  /** Cada um acerta do seu jeito. */
+  function hit(body: PelejaBodyId, x: number, y: number, own: string) {
+    const def = pelejaBody(body);
+    const h = y - 55;
+    if (body === 'piromante') {
+      effects.boom(x, h + 20, def.splash! * 1.1, C.fire, C.flame);
+      return sfx('fire');
+    }
+    if (body === 'bruxa') {
+      effects.frost(x, y - 10, def.splash!);
+      return sfx('ice');
+    }
+    if (body === 'castelo') {
+      effects.glow(x, h, 130, mix(own, '#ffffff', 0.35), 260);
+      effects.sparks(x, y, 7, mix(own, '#ffffff', 0.4), 0.7);
+      return sfx('zap');
+    }
+    if (body === 'dragao') {
+      effects.boom(x, h, 110, C.fire, C.flame);
+      return sfx('fire');
+    }
+    if (body === 'carrasco' || body === 'rei' || body === 'javali') {
+      effects.dust(x, y, 5, 70);
+      effects.sparks(x, y, 6, BLADE[body] ?? '#ffe2a8', 0.8);
+      if (body === 'carrasco') {
+        effects.ring(x, y, def.splash!, '#ffd9a0', 320);
+        effects.chunks(x, y, 5, ['#8a7a66', '#6f6252'], 0.6);
       }
-      ctx.restore();
+      effects.quake(0.16);
+      return sfx('heavy');
+    }
+    if (def.shot) {
+      effects.sparks(x, y - 20, body === 'balista' ? 7 : 3, '#ffe2a8', 0.6, 15);
+      if (body === 'balista') effects.dust(x, y, 3, 46);
+      return sfx('thud');
+    }
+    effects.glow(x, h, 62, BLADE[body] ?? '#ffe9c4', 150);
+    effects.sparks(x, y - 20, 3, BLADE[body] ?? '#ffe2a8', 0.6, 15);
+    sfx(body === 'lobisomem' || body === 'corvos' ? 'claw' : 'blade');
+  }
+
+  function die(body: PelejaBodyId, side: PelejaSide, x: number, y: number, own: string) {
+    const def = pelejaBody(body);
+    if (def.speed === 0) {
+      effects.boom(x, y - 40, 130, C.fire, C.flame);
+      effects.chunks(x, y, 18, [C.wood, C.stone, own], 1);
+      effects.dust(x, y, 7, 100);
+      return sfx('crash');
+    }
+    effects.corpse(body, side === duel.side ? 0 : 1, x, y, side === duel.side ? 1 : -1, def.air ? FLY : 0);
+    if (body === 'corvos') effects.feathers(x, y, 8);
+    else if (body === 'dragao') {
+      effects.boom(x, y - 60, 260, C.fire, C.flame);
+      effects.quake(0.6);
+      sfx('crash');
+    } else effects.dust(x, y, def.radius > 50 ? 7 : 3, def.radius * 1.4);
+    // A alma sobe.
+    effects.rise(x, y, def.radius > 50 ? 12 : 5, mix(own, '#ffffff', 0.55), def.radius * 0.7, 20);
+    sfx('fall');
+  }
+
+  /** Primeiro quadro depois de um golpe: rastro da lâmina e faísca do disparo. */
+  function swingFx(u: PelejaUnit, x: number, y: number, tx: number, ty: number) {
+    const def = pelejaBody(u.body);
+    const angle = Math.atan2(ty - y, tx - x);
+    const size = sizeOf(u.body) * 44;
+    if (def.shot) {
+      if (u.body === 'piromante') effects.glow(x + Math.cos(angle) * 60, y - 120, 90, C.fire, 200);
+      if (u.body === 'bruxa') effects.glow(x + Math.cos(angle) * 70, y - 130, 100, C.frost, 220);
+      if (u.body === 'balista') effects.dust(x, y, 3, 50);
+      if (u.body === 'castelo') sfx('cast');
+      else if (u.body !== 'piromante' && u.body !== 'bruxa') sfx('bow');
+      return;
+    }
+    const color = BLADE[u.body] ?? '#f4ecd8';
+    if (def.around) {
+      for (const o of [0, 2.1, 4.2]) effects.slash(x, y - 60, angle + o, def.splash! * 0.95, color);
+      return;
+    }
+    if (u.body === 'javali' || u.body === 'cervo' || u.body === 'dragao') return effects.dust(x, y, 2, 50);
+    effects.slash(x + Math.cos(angle) * 14, y - 62 - (def.air ? FLY * 0.6 : 0), angle, size, color);
+  }
+
+  // ----- Desenho ------------------------------------------------------------
+  function drawWater(ctx: Ctx, now: number) {
+    const { bankTop, bankBottom, w } = PELEJA_FIELD;
+    const [[a, b], [d, e], [f, g]] = PELEJA_CROSSINGS;
+    ctx.save();
+    ctx.strokeStyle = theme.wave;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    [[-padX, a - 40], [b + 40, d - 20], [e + 20, f - 40], [g + 40, w + padX]].forEach(([l, r], gap) => {
+      const n = Math.max(2, Math.floor((r - l) / 70));
+      for (let i = 0; i < n; i++) {
+        const t = (now / 5200 + i * 0.618 + gap * 0.31) % 1;
+        const x = l + 40 + t * Math.max(0, r - l - 90);
+        const y = bankTop + 62 + ((i * 0.37 + gap * 0.2) % 1) * (bankBottom - bankTop - 100);
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 22, y - 13 + Math.sin(now / 400 + i) * 5, x + 46, y);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+  /** Folhas, cinzas ou neve, por cima de tudo. */
+  function drawAir(ctx: Ctx, now: number) {
+    if (calm) return;
+    const { w, h } = PELEJA_FIELD;
+    for (let i = 0; i < 26; i++) {
+      const s = 0.5 + ((i * 0.377) % 1);
+      const x = ((i * 0.618 + (now / 26000) * (theme.air === 'ash' ? 0.6 : 1) * s) % 1) * (w + 200) - 100 + Math.sin(now / 900 + i) * 30;
+      const t = (i * 0.271 + (now / 15000) * s) % 1;
+      const y = theme.air === 'ash' ? h - t * h : t * h;
+      if (theme.air === 'ash') shine(ctx, x, y, 13 * s + 5, C.fire, Math.sin(t * Math.PI) * 0.8);
+      else {
+        ctx.save();
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.75;
+        ctx.translate(x, y);
+        ctx.rotate(now / 700 + i);
+        ctx.fillStyle = theme.air === 'snow' ? '#ffffff' : i % 2 ? '#c9a13f' : '#8fae4c';
+        ctx.beginPath();
+        if (theme.air === 'snow') ctx.arc(0, 0, 7 * s + 2, 0, Math.PI * 2);
+        else ctx.ellipse(0, 0, 13 * s + 3, 6 * s + 1, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
   function drawZones(ctx: Ctx, now: number) {
     const sim = duel.sim!;
+    const t = duel.now();
     for (const z of sim.zones) {
       const [x, y] = seenAt(z.x, z.y);
       ctx.save();
-      ctx.translate(x, y);
       if (z.kind === 'embers') {
-        const left = Math.min(1, (z.until - sim.tick) / 15);
-        ctx.globalAlpha = 0.75 * left;
-        ctx.fillStyle = '#7c2b0e';
+        const left = Math.min(1, (z.until - t) / 15);
+        ctx.globalAlpha = 0.55 * left;
+        ctx.fillStyle = '#1c0f12';
         ctx.beginPath();
-        ctx.ellipse(0, 0, z.r * 0.8, z.r * 0.55, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, y, z.r * 0.85, z.r * 0.6, 0, 0, Math.PI * 2);
         ctx.fill();
-        for (let i = 0; i < 4; i++) {
-          const h = 34 + Math.sin(now / 90 + i * 2 + z.x) * 12;
-          ctx.fillStyle = i % 2 ? C.flame : C.fire;
-          ctx.beginPath();
-          ctx.moveTo(-46 + i * 28, 14);
-          ctx.quadraticCurveTo(-40 + i * 28, -h * 0.4, -32 + i * 28, -h);
-          ctx.quadraticCurveTo(-20 + i * 28, -h * 0.3, -18 + i * 28, 14);
-          ctx.fill();
-        }
+        shine(ctx, x, y - 10, z.r * 1.3, C.fire, 0.45 * left);
+        ctx.globalAlpha = left;
+        for (let i = 0; i < 3; i++) fire(ctx, x + (i - 1) * z.r * 0.5, y + (i % 2 ? 24 : 6), 44 + (i % 2) * 18, now + i * 170);
       } else if (z.kind === 'party') {
-        ctx.rotate(now / 900);
-        const fills = ['#d8341f', C.flame, C.leaf, '#1f66ad'];
-        for (let i = 0; i < 8; i++) {
-          ctx.globalAlpha = 0.3;
-          ctx.fillStyle = fills[i % 4];
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.arc(0, 0, z.r, (i / 8) * Math.PI * 2, ((i + 1) / 8) * Math.PI * 2);
-          ctx.fill();
-        }
-      } else {
-        ctx.globalAlpha = 0.25;
-        ctx.fillStyle = C.clay;
+        const left = Math.min(1, (z.until - t) / 12);
+        shine(ctx, x, y, z.r * 1.25, '#ffcf5a', 0.42 * left);
+        ctx.translate(x, y);
+        ctx.scale(1, 0.86);
+        ctx.rotate(now / 1500);
+        ctx.globalAlpha = 0.85 * left;
+        ctx.strokeStyle = '#ffe9a8';
+        ctx.lineWidth = 8;
         ctx.beginPath();
-        ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+        ctx.arc(0, 0, z.r * 0.96, 0, Math.PI * 2);
+        for (let i = 0; i <= 8; i++) {
+          const a = ((i * 3) / 8) * Math.PI * 2;
+          if (i) ctx.lineTo(Math.cos(a) * z.r * 0.92, Math.sin(a) * z.r * 0.92);
+          else ctx.moveTo(z.r * 0.92, 0);
+        }
+        ctx.stroke();
+        if (!calm && Math.random() < 0.35) effects.rise(x, y, 1, '#ffe9a8', z.r * 0.8, 20);
+      } else {
+        // Queda das Estrelas: três pedras por leva, cada uma com seu buraco.
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = '#2a0f18';
+        ctx.beginPath();
+        ctx.arc(x, y, z.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
-        for (let i = 0; i < 9; i++) {
-          const t = (now / 340 + i * 0.37) % 1;
-          const a = i * 2.4 + Math.floor(now / 340 + i * 0.37);
-          const d = z.r * 0.85 * ((i % 4) / 4 + 0.15);
-          ctx.fillStyle = i % 3 ? '#d8341f' : C.ochre;
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 6;
-          ctx.beginPath();
-          ctx.ellipse(Math.cos(a) * d, Math.sin(a) * d - (1 - t) * 420, 22, 28, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+        const spot = (wave: number, i: number): [number, number] => {
+          const a = wave * 1.7 + i * 2.1;
+          const d = z.r * (0.2 + ((wave * 0.37 + i * 0.29) % 0.62));
+          return [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.9];
+        };
+        const last = waves.get(z);
+        if (last !== undefined && last !== z.next) {
+          for (let i = 0; i < 3; i++) effects.boom(...spot(last, i), 130, C.fire, C.flame);
+          effects.quake(0.35);
+          sfx('boom');
         }
+        waves.set(z, z.next);
+        if (z.next < z.until) meteors(ctx, [0, 1, 2].map((i) => spot(z.next, i)), 1 - (z.next - t) / z.every);
       }
       ctx.restore();
     }
-    // Magia a caminho: alvo no chão para os dois verem.
+    // Magia a caminho: marca no chão para os dois verem.
     for (const s of sim.casts) {
       const [x, y] = seenAt(s.x, s.y);
       const r = PELEJA_CARDS[s.card].spell!.radius;
-      const t = Math.min(1, (duel.now() - s.born) / (s.at - s.born));
+      const k = Math.min(1, Math.max(0, (t - s.born) / (s.at - s.born)));
+      const color = colorOf(s.side);
       ctx.save();
-      ctx.strokeStyle = TEAM[s.side === duel.side ? 0 : 1];
-      ctx.lineWidth = 12;
-      ctx.setLineDash([44, 26]);
+      shine(ctx, x, y, r * (0.5 + k * 0.7), color, 0.5);
+      ctx.translate(x, y);
+      ctx.rotate(k * 1.6);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 11;
+      ctx.setLineDash([60, 24]);
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 0.25;
-      ctx.fillStyle = ctx.strokeStyle;
       ctx.beginPath();
-      ctx.arc(x, y, r * t, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, r * k, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
+      if (s.card === 'frasco') {
+        // O frasco voa do castelo até o alvo.
+        const from = s.side === duel.side ? PELEJA_FIELD.h - 240 : 240;
+        ctx.save();
+        ctx.translate(PELEJA_FIELD.w / 2 + (x - PELEJA_FIELD.w / 2) * k, from + (y - from) * k - Math.sin(k * Math.PI) * 420);
+        ctx.rotate(k * 9);
+        drawPuppet(ctx, 'frasco', s.side === duel.side ? 0 : 1, 0, 60, 1, 1.15);
+        ctx.restore();
+      } else if (s.card === 'estrelas') meteors(ctx, [[x - r * 0.3, y], [x + r * 0.4, y - r * 0.3], [x, y + r * 0.4]], k * 0.55);
     }
   }
+  function meteors(ctx: Ctx, spots: [number, number][], k: number) {
+    spots.forEach(([x, y], i) => {
+      const t = Math.min(1, Math.max(0, k * 1.15 - i * 0.05));
+      const px = x + (1 - t) * 330;
+      const py = y - (1 - t) * 900;
+      ctx.save();
+      ctx.globalAlpha = 0.4 * t;
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 58 * t, 38 * t, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      for (let j = 5; j > 0; j--) shine(ctx, px + j * 26, py - j * 70, 74 - j * 9, j % 2 ? C.fire : C.flame, 0.75 - j * 0.1);
+      const b = new Brush(ctx, 5);
+      b.oval(px, py, 34, 32, '#5a3c48');
+      b.dots([[px - 9, py + 5], [px + 11, py - 6]], 6, C.flame); // prettier-ignore
+      ctx.restore();
+    });
+  }
 
-  function drawPuppet(ctx: Ctx, id: PelejaBodyId, team: PelejaSide, x: number, y: number, face: number, scale: number, flash = false, tilt = 0, sx = 1, sy = 1) {
+  function drawPuppet(ctx: Ctx, id: PelejaBodyId, team: PelejaSide, x: number, y: number, face: number, scale: number, pose?: Pose, o: { flash?: number; tilt?: number; sx?: number; sy?: number } = {}) {
     // Um tamanho de figura só por aparelho: nítida sem estourar memória.
-    const px = Math.max(1, Math.min(3, Math.ceil(view.k * view.dpr * sizeOf(id) * 2) / 2));
-    const s = puppet(id, team, px, flash);
+    const px = Math.max(0.75, Math.min(1.75, Math.ceil(view.k * view.dpr * sizeOf(id) * 4) / 4));
+    const s = puppet(id, team, px, pose);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(tilt);
-    ctx.scale(scale * face * sx, scale * sy);
+    ctx.rotate(o.tilt ?? 0);
+    ctx.scale(scale * face * (o.sx ?? 1), scale * (o.sy ?? 1));
     ctx.drawImage(s.image, -s.ox, -s.oy, s.w, s.h);
+    if (o.flash) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha *= o.flash;
+      ctx.drawImage(s.image, -s.ox, -s.oy, s.w, s.h);
+    }
     ctx.restore();
+  }
+
+  /** O que o corpo faz agora. O preparo termina no tique do golpe, e a volta começa nele. */
+  function poseOf(u: PelejaUnit, moving: boolean, t: number, now: number): Pose {
+    const def = pelejaBody(u.body);
+    const since = t - u.swing;
+    if (since >= 0 && since < BACK) return { k: 'hit', f: 0.5 + (since / BACK) * 0.499 };
+    const wait = u.cool - t;
+    if (def.dmg && !moving && u.target && wait > 0 && wait < WIND && since < 60) return { k: 'hit', f: 0.5 * (1 - wait / WIND) };
+    if (moving) return { k: 'walk', f: (now / (3300 / Math.max(3, def.speed * (u.haste > t ? 1.35 : 1))) + u.id * 0.37) % 1 };
+    return { k: 'idle', f: (now / (def.air ? 620 : 1150) + u.id * 0.37) % 1 };
   }
 
   function drawUnit(ctx: Ctx, u: PelejaUnit, x: number, y: number, moving: boolean, now: number) {
@@ -306,98 +458,145 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     const mine = u.side === duel.side;
     const team: PelejaSide = mine ? 0 : 1;
     const t = duel.now();
-    const lift = def.air ? FLY + Math.sin(now / 260 + u.id) * 10 : 0;
+    let lift = def.air ? FLY + Math.sin(now / 300 + u.id) * 9 : 0;
     let scale = sizeOf(u.body);
-    let tilt = 0;
     let sx = 1;
     let sy = 1;
-    let hop = 0;
-    let push = 0;
+    let tilt = 0;
     const face = u.tower ? 1 : flip() ? -u.face : u.face;
-    if (moving && !calm) {
-      // Boneco de papel anda aos pulinhos, balançando.
-      const beat = now / (def.speed > 6 ? 75 : 105) + u.id;
-      hop = Math.abs(Math.sin(beat)) * (u.body === 'perna' ? 46 : 14);
-      tilt = Math.sin(beat) * 0.09;
+    if (swung.get(u.id) !== u.swing) {
+      if (swung.has(u.id) && sim.tick - u.swing < 4) {
+        const foe = sim.units.find((e) => e.id === u.target);
+        const [tx, ty] = foe ? seenAt(foe.x, foe.y) : [x + face * 100, y];
+        swingFx(u, x, y, tx, ty);
+      }
+      swung.set(u.id, u.swing);
     }
-    const swing = t - u.swing;
-    if (swing >= 0 && swing < 7 && !u.tower) {
-      const k = Math.sin((swing / 7) * Math.PI);
-      tilt += k * 0.3 * face;
-      push = k * 26 * face;
-    } else if (swing >= 0 && swing < 5) sy = 1 + Math.sin((swing / 5) * Math.PI) * 0.05;
     const wait = u.ready - t;
     if (wait > 0 && !u.tower) {
-      // Desdobra ao entrar (ou ao levantar de novo).
       const k = Math.max(0, Math.min(1, 1 - wait / 20));
-      sx = 0.35 + 0.65 * k;
-      sy = u.risen ? 0.3 + 0.7 * k : 1.25 - 0.25 * k;
-      scale *= 0.8 + 0.2 * k;
+      if (u.risen) {
+        // O rei se ergue do chão.
+        sy = 0.25 + 0.75 * k;
+        tilt = (1 - k) * -0.5 * face;
+        if (!calm && Math.random() < 0.4) effects.rise(x, y, 1, '#5dffc0', 80, 22);
+      } else if (def.speed === 0) {
+        sy = 0.15 + 0.85 * k;
+        if (!calm && Math.random() < 0.25) effects.dust(x, y, 1, 70);
+      } else if (u.body === 'arquimago') {
+        scale *= 0.2 + 0.8 * Math.min(1, k * 2);
+        shine(ctx, x, y - 70, 230 * (1 - k), C.arcane, 1);
+      } else if (def.speed > 0) {
+        // Salta para o campo e amortece a queda.
+        const j = Math.min(1, k * 2.4);
+        lift += (1 - j) * (1 - j) * 300;
+        if (j >= 1) sy = 1 - Math.max(0, 0.22 - (k - 0.42) * 0.9);
+        sx = 2 - sy;
+      }
     }
     const hidden = def.sneaky && sim.tick - u.swing >= 40;
-    const sw = def.radius * (u.tower ? 1.05 : 0.95);
-    ctx.globalAlpha = 0.28;
+    const fury = def.fury && u.hp * 2 < u.max;
+    const charge = def.charge && u.run >= 260;
+    const sw = def.radius * (u.tower ? 1.05 : 1);
+    ctx.globalAlpha = 0.34;
     ctx.fillStyle = INK;
     ctx.beginPath();
     ctx.ellipse(x, y, sw, sw * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = hidden ? (mine ? 0.55 : 0.16) : 1;
-    if (!u.tower && !def.air) {
+    ctx.globalAlpha = hidden ? (mine ? 0.5 : 0.13) : 1;
+    if (!u.tower) {
       ctx.strokeStyle = TEAM[team];
       ctx.lineWidth = 7;
       ctx.beginPath();
       ctx.ellipse(x, y, sw, sw * 0.42, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const fury = def.fury && u.hp * 2 < u.max;
-    if (fury) sx = sy = 1.12;
-    drawPuppet(ctx, u.body, team, x + push, y - lift - hop + 8, face, scale, t - u.hurt < 2, tilt, sx, sy);
-    ctx.globalAlpha = 1;
-    if (u.root > sim.tick) net(ctx, x, y - lift, def.radius);
-    if (u.slow > sim.tick) swirl(ctx, x, y - lift, def.radius, C.teal, now);
-    if (u.haste > sim.tick || fury) swirl(ctx, x, y - lift, def.radius, fury ? '#d8341f' : C.flame, -now * 1.6);
-    if (wait > 0 && !u.tower && !u.risen) {
-      ctx.strokeStyle = PAPER;
-      ctx.lineWidth = 12;
-      ctx.beginPath();
-      ctx.arc(x, y - 210, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - wait / 20));
-      ctx.stroke();
+    if (fury) {
+      scale *= 1.12;
+      shine(ctx, x, y - 90, 190 + Math.sin(now / 90) * 20, '#ff3322', 0.55);
     }
-    if (u.tower || u.hp < u.max) bar(ctx, u, x, y - lift - (u.tower === 3 ? 372 : u.tower ? 322 : scale * 122 + 12), team);
+    if (def.aura) {
+      shine(ctx, x, y - 30, def.splash! * 1.2, C.fire, 0.3 + Math.sin(now / 200) * 0.06);
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = C.fire;
+      ctx.lineWidth = 6;
+      ctx.setLineDash([26, 20]);
+      ctx.lineDashOffset = -now / 22;
+      ctx.beginPath();
+      ctx.ellipse(x, y, def.splash!, def.splash! * 0.9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (charge) {
+      shine(ctx, x + face * 60, y - 90, 130, '#fff0c0', 0.7);
+      if (!calm && Math.random() < 0.6) effects.dust(x - face * 50, y, 1, 60);
+    }
+    const hurt = t - u.hurt;
+    const struck = hurt >= 0 && hurt < 3;
+    // Recuo curto ao apanhar.
+    const recoil = struck && !u.tower && !calm ? -face * Math.sin((hurt / 3) * Math.PI) * 7 : 0;
+    const frozen = u.root > sim.tick;
+    drawPuppet(ctx, u.body, team, x + recoil, y - lift + 8, face, scale, poseOf(u, moving && !frozen, t, now), { flash: struck ? 0.75 * (1 - hurt / 3) : 0, tilt, sx, sy });
+    ctx.globalAlpha = 1;
+    if (frozen) vines(ctx, x, y - lift, def.radius);
+    if (u.slow > sim.tick) {
+      shine(ctx, x, y - lift - 60, def.radius * 2.6, C.frost, 0.4);
+      swirl(ctx, x, y - lift, def.radius, C.frost, now);
+    }
+    if (u.haste > sim.tick) swirl(ctx, x, y - lift, def.radius, C.flame, -now * 1.6);
+    if (u.tower && u.hp * 2 < u.max) {
+      // Torre ferida fumega; perto do fim, pega fogo.
+      const bad = u.hp * 4 < u.max;
+      if (!calm && Math.random() < (bad ? 0.16 : 0.08)) effects.dust(x + (Math.random() - 0.5) * 80, y - 160, 1, 90, '#4a434c');
+      if (bad) for (const [dx, dy, s] of [[-48, -40, 70], [40, -90, 58], [4, -14, 50]]) fire(ctx, x + dx, y + dy, s, now + dx * 9);
+    }
+    if (u.tower || u.hp < u.max) bar(ctx, u, x, y - lift - (u.tower === 3 ? 372 : u.tower ? 374 : scale * (TOP[u.body] ?? 108) + 12), team);
+  }
+  function rubble(ctx: Ctx, x: number, y: number, big: boolean, now: number) {
+    const b = new Brush(ctx, 6);
+    const s = big ? 1.4 : 1;
+    ctx.globalAlpha = 0.5;
+    b.flat(() => b.oval(x, y, 120 * s, 54 * s, '#1c1620'));
+    ctx.globalAlpha = 1;
+    for (const [dx, dy, r] of [[-62, -4, 34], [58, -8, 38], [-8, -26, 46], [-34, 16, 30], [36, 20, 28], [4, 8, 34]]) b.blob([[x + (dx - r) * s, y + (dy + r * 0.4) * s], [x + (dx - r * 0.5) * s, y + (dy - r * 0.7) * s], [x + (dx + r * 0.7) * s, y + (dy - r * 0.5) * s], [x + (dx + r) * s, y + (dy + r * 0.5) * s]], dx % 4 ? '#8a8ca1' : '#6d7087'); // prettier-ignore
+    fire(ctx, x - 26 * s, y - 14, 46 * s, now);
+    fire(ctx, x + 44 * s, y + 4, 36 * s, now + 200);
+    if (!calm && Math.random() < 0.05) effects.dust(x, y - 40, 1, 90, '#4a434c');
   }
   function bar(ctx: Ctx, u: PelejaUnit, x: number, y: number, team: PelejaSide) {
-    const w = u.tower ? 190 : Math.max(84, pelejaBody(u.body).radius * 2.1);
-    const h = u.tower ? 30 : 18;
-    ctx.fillStyle = INK;
-    ctx.fillRect(x - w / 2 - 5, y - 5, w + 10, h + 10);
-    ctx.fillStyle = '#5b4c42';
-    ctx.fillRect(x - w / 2, y, w, h);
-    ctx.fillStyle = team === 0 ? '#4aa3e8' : '#ef5a48';
-    ctx.fillRect(x - w / 2, y, (w * Math.max(0, u.hp)) / u.max, h);
+    const w = u.tower ? 190 : Math.max(88, pelejaBody(u.body).radius * 2.1);
+    const h = u.tower ? 28 : 17;
+    const pill = (l: number, top: number, wide: number, tall: number, fill: string | CanvasGradient) => {
+      if (wide <= 0) return;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(l, top, wide, tall, Math.min(tall, wide) / 2.6);
+      ctx.fill();
+    };
+    pill(x - w / 2 - 5, y - 5, w + 10, h + 10, INK);
+    pill(x - w / 2, y, w, h, '#453c52');
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, team === 0 ? '#8cc4ff' : '#ff9a86');
+    g.addColorStop(1, team === 0 ? '#2f77dc' : '#cf2f34');
+    pill(x - w / 2, y, (w * Math.max(0, u.hp)) / u.max, h, g);
     if (!u.tower) return;
-    ctx.font = '800 54px system-ui, sans-serif';
+    ctx.font = '800 50px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 12;
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = INK;
     ctx.fillStyle = '#fff';
     const label = String(Math.max(0, Math.ceil(u.hp)));
     ctx.strokeText(label, x, y - 12);
     ctx.fillText(label, x, y - 12);
   }
-  function net(ctx: Ctx, x: number, y: number, r: number) {
-    ctx.strokeStyle = C.bone;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    for (let i = -2; i <= 2; i++) {
-      ctx.moveTo(x, y - r * 3.4);
-      ctx.quadraticCurveTo(x + i * r * 0.6, y - r * 2, x + i * r * 0.62, y + 6);
+  function vines(ctx: Ctx, x: number, y: number, r: number) {
+    const b = new Brush(ctx, 4);
+    for (const k of [-1, 1]) {
+      b.line([[x + r * 1.1 * k, y + 14], [x - r * 0.9 * k, y - r * 0.7], [x + r * 0.9 * k, y - r * 1.5], [x - r * 0.4 * k, y - r * 2.1]], 11, '#6a4a33'); // prettier-ignore
+      b.oval(x - r * 0.4 * k, y - r * 2.1, 11, 7, '#5fb060', 0.6 * k);
     }
-    for (const k of [0.6, 1.5, 2.4]) {
-      const w = r * (1.35 - k * 0.32);
-      ctx.moveTo(x - w, y - r * k);
-      ctx.quadraticCurveTo(x, y - r * k + 20, x + w, y - r * k);
-    }
-    ctx.stroke();
   }
   function swirl(ctx: Ctx, x: number, y: number, r: number, color: string, now: number) {
     ctx.strokeStyle = color;
@@ -410,6 +609,50 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     ctx.stroke();
   }
 
+  function drawShot(ctx: Ctx, s: PelejaShot, now: number) {
+    const sim = duel.sim!;
+    const t = Math.min(1, Math.max(0, (duel.now() - s.born) / Math.max(1, s.at - s.born)));
+    const [ax, ay] = seenAt(s.from.x, s.from.y);
+    const [bx, by] = seenAt(s.x, s.y);
+    const kind = SHOT[s.body] ?? 'arrow';
+    const high = s.body === 'castelo' ? 285 : s.body === 'torre' ? 270 : s.body === 'princesa' ? 165 : 115;
+    const target = sim.units.find((u) => u.id === s.target);
+    const end = target ? (pelejaBody(target.body).air ? FLY + 70 : target.tower ? 110 : 62) : 40;
+    const arc = kind === 'arrow' ? 55 : kind === 'fire' ? 85 : 20;
+    const at = (k: number): [number, number] => [ax + (bx - ax) * k, ay - high + (by - end - (ay - high)) * k - Math.sin(k * Math.PI) * arc];
+    const [x, y] = at(t);
+    const [nx, ny] = at(t + 0.02);
+    const own = mix(colorOf(s.side), '#ffffff', 0.35);
+    const hue = kind === 'fire' ? C.fire : kind === 'frost' ? C.frost : kind === 'orb' ? own : '#fff0cf';
+    const tail = kind === 'arrow' ? 3 : 6;
+    for (let i = tail; i > 0; i--) {
+      const [px, py] = at(Math.max(0, t - i * 0.045));
+      shine(ctx, px, py, (kind === 'arrow' ? 13 : 34) * (1 - i / (tail + 2)), hue, 0.5);
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(ny - y, nx - x));
+    const b = new Brush(ctx, 4);
+    if (kind === 'arrow' || kind === 'heavy') {
+      const k = kind === 'heavy' ? 1.7 : 1;
+      b.line([[-30 * k, 0], [22 * k, 0]], 5 * k, C.wood); // prettier-ignore
+      b.poly([[18 * k, -8 * k], [38 * k, 0], [18 * k, 8 * k]], C.steel); // prettier-ignore
+      b.poly([[-34 * k, -8 * k], [-20 * k, 0], [-34 * k, 8 * k], [-28 * k, 0]], colorOf(s.side)); // prettier-ignore
+    } else if (kind === 'frost') {
+      b.poly([[34, 0], [6, -13], [-24, 0], [6, 13]], '#d9f4ff'); // prettier-ignore
+      shine(ctx, 0, 0, 58, C.frost, 0.9);
+    } else if (kind === 'fire') {
+      ctx.rotate(-Math.PI / 2);
+      b.flame(0, 22, 46, 66, now / 60);
+      shine(ctx, 0, 4, 82, C.fire, 0.9);
+    } else {
+      shine(ctx, 0, 0, 62, own, 1);
+      b.flat(() => b.oval(0, 0, 13, 13, '#ffffff'));
+    }
+    ctx.restore();
+    if (!calm && kind === 'fire' && Math.random() < 0.5) effects.sparks(x, y + 40, 1, C.flame, 0.25, 18);
+  }
+
   function drawAim(ctx: Ctx) {
     const card = aim?.card ?? useDuel.getState().picked;
     if (!card) return;
@@ -417,7 +660,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     if (def.kind !== 'spell') {
       // Escurece onde não pode soltar.
       ctx.save();
-      ctx.fillStyle = 'rgba(120,20,12,.3)';
+      ctx.fillStyle = 'rgba(110,12,30,.24)';
       const sim = duel.sim!;
       const foe: PelejaSide = duel.side === 0 ? 1 : 0;
       const mid = PELEJA_FIELD.w / 2;
@@ -449,7 +692,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     }
     if (def.body) {
       ctx.globalAlpha *= 0.7;
-      drawPuppet(ctx, card, 0, x, y, 1, sizeOf(card));
+      drawPuppet(ctx, card, 0, x, y, 1, sizeOf(card), { k: 'idle', f: (performance.now() / 1150) % 1 });
     }
     ctx.restore();
   }
@@ -459,25 +702,35 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     if (!c || !field || !sim) return;
     const { k, dpr } = view;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = theme.tuft;
+    c.fillStyle = theme.deep;
     c.fillRect(0, 0, canvas.width, canvas.height);
-    shake = Math.max(0, shake - 0.05);
-    const jolt = calm ? 0 : shake * 9;
+    const jolt = calm ? 0 : effects.shake * 10;
     c.setTransform(dpr, 0, 0, dpr, (view.x + (Math.random() - 0.5) * jolt) * dpr, (view.y + (Math.random() - 0.5) * jolt) * dpr);
     c.scale(k, k);
-    c.drawImage(field, -padX, -PAD_Y, PELEJA_FIELD.w + padX * 2, PELEJA_FIELD.h + PAD_Y * 2);
-
-    if (sim.yard.side >= 0) {
-      const [, [l, r]] = PELEJA_CROSSINGS;
-      c.strokeStyle = TEAM[sim.yard.side === duel.side ? 0 : 1];
-      c.lineWidth = 16;
-      c.globalAlpha = 0.65 + Math.sin(now / 260) * 0.25;
-      c.beginPath();
-      c.ellipse(PELEJA_YARD.x, PELEJA_YARD.y, (r - l) / 2 - 14, 138, 0, 0, Math.PI * 2);
-      c.stroke();
-      c.globalAlpha = 1;
+    // A câmera chega descendo enquanto a contagem corre.
+    const intro = calm ? 0 : Math.max(0, 1 - (now - mounted) / 1500);
+    if (intro > 0 && duel.now() < 0) {
+      const zoom = 1 + intro * intro * intro * 0.3;
+      c.translate(PELEJA_FIELD.w / 2, PELEJA_FIELD.h / 2);
+      c.scale(zoom, zoom);
+      c.translate(-PELEJA_FIELD.w / 2, -PELEJA_FIELD.h / 2);
     }
+    c.drawImage(field, -padX, -PAD_Y, PELEJA_FIELD.w + padX * 2, PELEJA_FIELD.h + PAD_Y * 2);
+    drawWater(c, now);
+
+    const lord = sim.yard.side;
+    if (lord >= 0) shine(c, PELEJA_YARD.x, PELEJA_YARD.y, 260, TEAM[lord === duel.side ? 0 : 1], 0.55);
+    paintRunes(c, lord >= 0 ? mix(TEAM[lord === duel.side ? 0 : 1], '#ffffff', 0.4) : '#aab0d8', now / (lord >= 0 ? 1800 : 6000), lord >= 0 ? 0.95 : 0.4);
+    if (lord >= 0 && !calm && Math.random() < 0.12) effects.rise(PELEJA_YARD.x, PELEJA_YARD.y, 1, TEAM[lord === duel.side ? 0 : 1], 120, 22);
     drawZones(c, now);
+    for (const side of [0, 1] as const)
+      for (const which of [1, 2, 3] as const) {
+        if (sim.tower(side, which)) continue;
+        const tx = which === 3 ? 900 : which === 1 ? 350 : 1450;
+        const ty = which === 3 ? 2560 : 2230;
+        rubble(c, ...seenAt(tx, side === 0 ? ty : PELEJA_FIELD.h - ty), which === 3, now);
+      }
+    effects.draw(c, now, true);
 
     // Posições suavizadas entre dois tiques.
     const frac = Math.min(1, Math.max(0, duel.now() - sim.tick));
@@ -499,53 +752,37 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     });
     if (seen.size > sim.units.length + 40) {
       const alive = new Set(sim.units.map((u) => u.id));
-      for (const id of seen.keys()) if (!alive.has(id)) seen.delete(id);
+      for (const id of seen.keys())
+        if (!alive.has(id)) {
+          seen.delete(id);
+          swung.delete(id);
+        }
     }
     list.sort((a, b) => Number(!!pelejaBody(a.u.body).air) - Number(!!pelejaBody(b.u.body).air) || a.y - b.y);
-    for (const { u, x, y, moving } of list) drawUnit(c, u, x, y, moving, now);
-
-    for (const s of sim.shots) {
-      const t = Math.min(1, (duel.now() - s.born) / Math.max(1, s.at - s.born));
-      const [ax, ay] = seenAt(s.from.x, s.from.y);
-      const [bx, by] = seenAt(s.x, s.y);
-      const high = s.body === 'violeiro' || s.body === 'coreto' ? 190 : 70;
-      const target = sim.units.find((u) => u.id === s.target);
-      const end = target && pelejaBody(target.body).air ? FLY + 60 : 60;
-      const x = ax + (bx - ax) * t;
-      const y = ay - high + (by - end - (ay - high)) * t - Math.sin(t * Math.PI) * 40;
-      c.save();
-      c.translate(x, y);
-      c.lineWidth = 6;
-      c.strokeStyle = INK;
-      if (s.body === 'violeiro' || s.body === 'coreto') {
-        // As torres atiram notas de viola.
-        c.fillStyle = TEAM[s.side === duel.side ? 0 : 1];
-        c.beginPath();
-        c.ellipse(0, 0, 20, 15, -0.4, 0, Math.PI * 2);
-        c.moveTo(17, -4);
-        c.lineTo(17, -46);
-        c.lineTo(36, -34);
-        c.lineTo(17, -30);
-        c.fill();
-        c.stroke();
-      } else {
-        c.rotate(Math.atan2(by - ay, bx - ax));
-        c.fillStyle = SHOT[s.body] ?? C.bone;
-        c.beginPath();
-        c.ellipse(0, 0, 30, s.body === 'mula' ? 24 : 10, 0, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-      }
-      c.restore();
+    // Poeira dos passos pesados.
+    const puff = !calm && now - lastDust > 170;
+    if (puff) lastDust = now;
+    for (const { u, x, y, moving } of list) {
+      if (puff && moving && pelejaBody(u.body).radius >= 46 && !pelejaBody(u.body).air) effects.dust(x, y, 1, 44);
+      drawUnit(c, u, x, y, moving, now);
     }
-    drawBits(c, now);
+    for (const s of sim.shots) drawShot(c, s, now);
+    effects.draw(c, now, false);
     for (const p of duel.pending) {
       const [x, y] = seenAt(p.x, p.y);
       c.globalAlpha = 0.55;
       if (PELEJA_CARDS[p.card].body) drawPuppet(c, p.card, 0, x, y, 1, sizeOf(p.card));
       c.globalAlpha = 1;
     }
+    drawAir(c, now);
     drawAim(c);
+    if (effects.flash > 0) {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalAlpha = effects.flash * 0.7;
+      c.fillStyle = '#fff1d0';
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.globalAlpha = 1;
+    }
   }
 
   function frame() {

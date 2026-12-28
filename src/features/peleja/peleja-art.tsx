@@ -1,16 +1,15 @@
 'use client';
 
-import { Portrait, Slab } from './ui';
+import { Logo, NightScene, Portrait } from './ui';
 
 /** Ilustração do card no catálogo. Decorativa. */
 export function PelejaArt() {
   return (
-    <div aria-hidden className="relative flex h-full items-center justify-center overflow-hidden bg-[repeating-conic-gradient(from_0deg_at_50%_60%,#f2b632_0_12deg,#e6a01f_12deg_24deg)]">
-      <Portrait id="curupira" className="h-[78%] transition-transform duration-500 group-hover:-rotate-6 motion-reduce:transition-none" />
-      <Slab as="span" className="z-10 -mx-3 text-4xl text-[#c62f22] [text-shadow:0_3px_0_#1d1411,2px_0_0_#f7e9c9,-2px_0_0_#f7e9c9,0_-2px_0_#f7e9c9]">
-        Peleja
-      </Slab>
-      <Portrait id="saci" side={1} className="h-[78%] transition-transform duration-500 group-hover:rotate-6 motion-reduce:transition-none" />
+    <div aria-hidden className="relative flex h-full items-end justify-center overflow-hidden bg-[#17112a]">
+      <NightScene className="absolute inset-0" />
+      <Portrait id="arquimago" className="relative -mr-6 h-[82%] transition-transform duration-500 group-hover:-translate-y-1 group-hover:-rotate-3 motion-reduce:transition-none" />
+      <Logo as="span" className="relative z-10 self-center text-3xl" />
+      <Portrait id="cavaleiro" side={1} mirror className="relative -ml-6 h-[82%] transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-3 motion-reduce:transition-none" />
     </div>
   );
 }

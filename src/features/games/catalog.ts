@@ -123,12 +123,12 @@ export const GAMES: readonly Game[] = [
   },
   {
     id: 'peleja',
-    name: 'Peleja',
-    description: 'Duelo de cartas ao vivo com o folclore brasileiro: monte o baralho, derrube as torres e suba de patente.',
+    name: 'Coroa de Cinzas',
+    description: 'Duelo medieval ao vivo: junte magos, bruxas, ladrões e dragões, derrube o castelo rival e suba de patente.',
     href: '/peleja',
     status: 'available',
     tags: ['1 contra 1', 'Cartas', 'Patentes', 'CPU'],
-    glow: '#f2b632',
+    glow: '#8a63f5',
     Art: PelejaArt,
   },
   {
