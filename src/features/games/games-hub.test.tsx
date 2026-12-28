@@ -40,9 +40,9 @@ describe('GamesHub', () => {
     expect(within(card).getByText('Disponível')).toBeInTheDocument();
   });
 
-  it('lists the Reinos da Mata leading to the kingdom', () => {
+  it('lists the Peleja leading to the duel', () => {
     render(<GamesHub />);
-    expect(screen.getByRole('link', { name: 'Jogar Reinos da Mata' })).toHaveAttribute('href', '/reinos');
+    expect(screen.getByRole('link', { name: 'Jogar Peleja' })).toHaveAttribute('href', '/peleja');
   });
 
   it('lists the Truco leading to its lobby', () => {

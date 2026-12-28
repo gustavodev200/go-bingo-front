@@ -7,7 +7,7 @@ import { TacadaArt } from '@/features/tacada/tacada-art';
 import { DominoArt } from '@/features/domino/domino-art';
 import { GauderioArt } from '@/features/gauderio/gauderio-art';
 import { InfiltradoArt } from '@/features/infiltrado/infiltrado-art';
-import { ReinosArt } from '@/features/reinos/reinos-art';
+import { PelejaArt } from '@/features/peleja/peleja-art';
 import { SnakeArt } from '@/features/snake/snake-art';
 import { TrucoArt } from '@/features/truco/truco-art';
 import { UnoArt } from '@/features/uno/uno-art';
@@ -122,6 +122,16 @@ export const GAMES: readonly Game[] = [
     Art: BomberArt,
   },
   {
+    id: 'peleja',
+    name: 'Peleja',
+    description: 'Duelo de cartas ao vivo com o folclore brasileiro: monte o baralho, derrube as torres e suba de patente.',
+    href: '/peleja',
+    status: 'available',
+    tags: ['1 contra 1', 'Cartas', 'Patentes', 'CPU'],
+    glow: '#f2b632',
+    Art: PelejaArt,
+  },
+  {
     id: 'botao',
     name: 'Futebol de Botão',
     description: 'Racha de até 4 contra 4 ao vivo: corra, dispute a bola, toque de lado e solte a bomba no ângulo.',
@@ -150,15 +160,5 @@ export const GAMES: readonly Game[] = [
     tags: ['4 a 15 jogadores', 'Dedução', 'Salas públicas', 'Tempo real'],
     glow: '#22d3ee',
     Art: InfiltradoArt,
-  },
-  {
-    id: 'reinos',
-    name: 'Reinos da Mata',
-    description: 'Construa sua vila na clareira encantada, treine a bicharada e invada os reinos de outros jogadores. Com clãs e guerras.',
-    href: '/reinos',
-    status: 'available',
-    tags: ['Estratégia', 'Vila e invasões', 'Clãs e guerras'],
-    glow: '#65a30d',
-    Art: ReinosArt,
   },
 ];
