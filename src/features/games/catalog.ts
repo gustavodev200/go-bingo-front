@@ -7,6 +7,7 @@ import { TacadaArt } from '@/features/tacada/tacada-art';
 import { DominoArt } from '@/features/domino/domino-art';
 import { GauderioArt } from '@/features/gauderio/gauderio-art';
 import { InfiltradoArt } from '@/features/infiltrado/infiltrado-art';
+import { PelejaArt } from '@/features/peleja/peleja-art';
 import { SnakeArt } from '@/features/snake/snake-art';
 import { TrucoArt } from '@/features/truco/truco-art';
 import { UnoArt } from '@/features/uno/uno-art';
@@ -119,6 +120,16 @@ export const GAMES: readonly Game[] = [
     tags: ['2 a 8 jogadores', 'Salas públicas', 'CPU', 'Tempo real'],
     glow: '#f97316',
     Art: BomberArt,
+  },
+  {
+    id: 'peleja',
+    name: 'Peleja',
+    description: 'Duelo de cartas ao vivo com o folclore brasileiro: monte o baralho, derrube as torres e suba de patente.',
+    href: '/peleja',
+    status: 'available',
+    tags: ['1 contra 1', 'Cartas', 'Patentes', 'CPU'],
+    glow: '#f2b632',
+    Art: PelejaArt,
   },
   {
     id: 'botao',

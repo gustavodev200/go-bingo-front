@@ -40,6 +40,11 @@ describe('GamesHub', () => {
     expect(within(card).getByText('Disponível')).toBeInTheDocument();
   });
 
+  it('lists the Peleja leading to the duel', () => {
+    render(<GamesHub />);
+    expect(screen.getByRole('link', { name: 'Jogar Peleja' })).toHaveAttribute('href', '/peleja');
+  });
+
   it('lists the Truco leading to its lobby', () => {
     render(<GamesHub />);
     const card = screen.getByRole('link', { name: 'Jogar Truco' });
