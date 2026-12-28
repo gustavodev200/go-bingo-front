@@ -1,4 +1,4 @@
-import { Alfa_Slab_One } from 'next/font/google';
+import { Cinzel } from 'next/font/google';
 
-/** Tipo de madeira, como nas capas de folheto. */
-export const slab = Alfa_Slab_One({ subsets: ['latin'], weight: '400', display: 'swap' });
+/** Capitais romanas, como em lápides e proclamações reais. */
+export const royal = Cinzel({ subsets: ['latin'], weight: '900', display: 'swap' });

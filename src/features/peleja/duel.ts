@@ -6,7 +6,7 @@ import { call } from './connection';
 /** O que a barra da partida mostra; atualizado algumas vezes por segundo. */
 interface DuelHud {
   hand: PelejaHand | null;
-  /** Fôlego livre, em milésimos. */
+  /** Mana livre, em milésimos. */
   breath: number;
   /** Segundos restantes; negativo = contagem para começar. */
   clock: number;
@@ -30,7 +30,7 @@ class Duel {
   sim: PelejaSim | null = null;
   /** Efeitos do último avanço, para o palco consumir. */
   fx: PelejaFx[] = [];
-  /** Jogadas minhas ainda sem resposta: fantasma no campo e fôlego reservado. */
+  /** Jogadas minhas ainda sem resposta: fantasma no campo e mana reservada. */
   pending: { card: PelejaCardId; x: number; y: number; at: number }[] = [];
   private log: PelejaMove[] = [];
   /** Instante local em que o tique 0 aconteceu. */
@@ -167,7 +167,7 @@ class Duel {
     x = Math.round(x);
     y = Math.round(y);
     if (this.spare() < PELEJA_CARDS[card].cost * 1000) {
-      this.say('Falta fôlego!');
+      this.say('Falta mana!');
       sfx('error');
       return false;
     }
@@ -206,8 +206,8 @@ class Duel {
     const crowns = sim.verdict?.crowns ?? sim.crowns();
     if (phase !== s.phase) {
       if (phase === 'regular') startMusic();
-      if (phase === 'double') this.say('Fôlego em dobro!');
-      if (phase === 'overtime') this.say('Desempate! Quem derrubar, vence');
+      if (phase === 'double') this.say('Mana em dobro!');
+      if (phase === 'overtime') this.say('Morte súbita! Quem derrubar, vence');
       if (phase === 'double' || phase === 'overtime') startMusic(true);
     }
     if (phase === 'count' && clock !== s.clock) sfx('count');

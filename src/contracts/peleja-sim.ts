@@ -9,7 +9,7 @@ import {
 } from './peleja-cards';
 
 /**
- * Simulação determinística da Peleja, a mesma no servidor e nos aparelhos.
+ * Simulação determinística do duelo, a mesma no servidor e nos aparelhos.
  * Só usa soma, produto, divisão e raiz quadrada (idênticos em todo motor JS):
  * nada de sorteio, seno, potência ou relógio aqui dentro.
  *
@@ -23,7 +23,7 @@ export const PELEJA_FIELD = {
   bankTop: 1250,
   bankBottom: 1550,
 } as const;
-/** Passagens do riacho: vau das pedras, terreiro no centro e pinguela. */
+/** Passagens do rio: ponte de pedra, círculo de runas no centro e ponte de tábuas. */
 export const PELEJA_CROSSINGS = [
   [150, 450],
   [680, 1120],
@@ -31,7 +31,7 @@ export const PELEJA_CROSSINGS = [
 ] as const;
 export const PELEJA_YARD = { x: 900, y: 1400, r: 230 } as const;
 export const PELEJA_TIME = { double: 2400, regular: 3600, end: 4800 } as const;
-/** Fôlego em milésimos. */
+/** Mana em milésimos. */
 export const PELEJA_BREATH = {
   max: 10_000,
   start: 5_000,
@@ -74,7 +74,7 @@ export interface PelejaUnit {
   face: 1 | -1;
   risen: boolean;
   dies: number;
-  /** 0 = não é torre; 1 esquerda, 2 direita, 3 coreto (no referencial do campo). */
+  /** 0 = não é torre; 1 esquerda, 2 direita, 3 castelo (no referencial do campo). */
   tower: 0 | 1 | 2 | 3;
   dead: boolean;
 }
@@ -91,7 +91,7 @@ export interface PelejaShot {
   y: number;
 }
 export interface PelejaZone {
-  kind: 'embers' | 'party' | 'caju';
+  kind: 'embers' | 'party' | 'estrelas';
   side: PelejaSide;
   x: number;
   y: number;
@@ -143,7 +143,7 @@ export class PelejaSim {
   zones: PelejaZone[] = [];
   casts: Cast[] = [];
   breath: [number, number] = [PELEJA_BREATH.start, PELEJA_BREATH.start];
-  /** Quem domina o terreiro e desde quando. */
+  /** Quem domina o círculo de runas e desde quando. */
   yard: { side: PelejaSide | -1; hold: number } = { side: -1, hold: 0 };
   verdict: PelejaVerdict | null = null;
   fx: PelejaFx[] = [];
@@ -156,9 +156,9 @@ export class PelejaSim {
       const level = towerLevels[side];
       const at = (x: number, y: number) =>
         side === 0 ? ([x, y] as const) : ([x, PELEJA_FIELD.h - y] as const);
-      this.addTower('violeiro', side, level, ...at(350, 2230), 1);
-      this.addTower('violeiro', side, level, ...at(1450, 2230), 2);
-      this.addTower('coreto', side, level, ...at(900, 2560), 3);
+      this.addTower('torre', side, level, ...at(350, 2230), 1);
+      this.addTower('torre', side, level, ...at(1450, 2230), 2);
+      this.addTower('castelo', side, level, ...at(900, 2560), 3);
     }
   }
 
@@ -179,7 +179,7 @@ export class PelejaSim {
       PELEJA_BREATH.regen * (this.tick >= PELEJA_TIME.double ? 2 : 1);
     return base + (this.yard.side === side ? PELEJA_BREATH.yardBonus : 0);
   }
-  /** Fôlego já descontado das jogadas que ainda não entraram. */
+  /** Mana já descontado das jogadas que ainda não entraram. */
   spare(side: PelejaSide): number {
     return this.queue.reduce(
       (left, m) =>
@@ -292,7 +292,7 @@ export class PelejaSim {
       u.cool = u.ready + 6;
       if (def.body?.life) u.dies = u.ready + def.body.life;
     }
-    if (m.card === 'saci') this.blast(m.side, m.x, m.y, 230, 0, 140);
+    if (m.card === 'arquimago') this.blast(m.side, m.x, m.y, 230, 0, 140);
     this.fx.push({ k: 'drop', x: m.x, y: m.y, body: m.card, side: m.side });
   }
 
@@ -327,7 +327,7 @@ export class PelejaSim {
     this.spawn(body, side, level, x, y).tower = which;
   }
 
-  /** O terreiro é de quem fica sozinho nele por 1,5 s; dois lados juntos travam a disputa. */
+  /** O círculo de runas é de quem fica sozinho nele por 1,5 s; dois lados juntos travam a disputa. */
   private updateYard(): void {
     const inside = [0, 0];
     for (const u of this.units)
@@ -359,7 +359,7 @@ export class PelejaSim {
       const dmg = pelejaScale(s.dmg ?? 0, c.level);
       if (s.party || s.pulses)
         this.zones.push({
-          kind: s.party ? 'party' : 'caju', side: c.side, x: c.x, y: c.y, r: s.radius, dmg,
+          kind: s.party ? 'party' : 'estrelas', side: c.side, x: c.x, y: c.y, r: s.radius, dmg,
           heal: pelejaScale(s.heal ?? 0, c.level), every: s.party ? 10 : 9, next: this.tick,
           until: this.tick + (s.party ?? s.pulses! * 9 - 1),
         }); // prettier-ignore
@@ -473,7 +473,7 @@ export class PelejaSim {
     for (const z of this.zones) {
       if (z.next > this.tick) continue;
       z.next += z.every;
-      if (z.kind === 'caju') {
+      if (z.kind === 'estrelas') {
         this.blast(z.side, z.x, z.y, z.r, z.dmg);
         continue;
       }
@@ -649,7 +649,7 @@ export class PelejaSim {
       this.embers(u.side, u.x, u.y, u.dmg, EMBERS.trail);
   }
 
-  /** Próximo ponto do caminho por terra: contorna o riacho pela passagem mais curta. */
+  /** Próximo ponto do caminho por terra: contorna o rio pela passagem mais curta. */
   private route(
     u: PelejaUnit,
     def: PelejaBody,
