@@ -290,6 +290,7 @@ export function MatchScreen({ state, mySeat, late, actions, bus }: MatchProps) {
       <div ref={surface} className="absolute inset-0">
         <div ref={stage} className="absolute inset-0" />
       </div>
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgb(8_14_30/0.38)_115%)]" />
       <div ref={fog} aria-hidden className="pointer-events-none absolute inset-0 bg-[#c9ced4] opacity-0" />
       <div ref={scope} aria-hidden className="pointer-events-none absolute inset-0 hidden">
         <div className="absolute top-1/2 left-1/2 size-[88vmin] -translate-1/2 rounded-full border-2 border-black shadow-[0_0_0_200vmax_#05070a]" />
