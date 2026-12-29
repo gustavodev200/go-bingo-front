@@ -14,11 +14,30 @@ interface DuelHud {
   crowns: [number, number];
   yard: PelejaSide | -1;
   picked: PelejaCardId | null;
-  rivalOnline: boolean;
-  emotes: [number | null, number | null];
+  /** Mana do parceiro de dupla, em milésimos; null no um contra um. */
+  mateBreath: number | null;
+  /** Lugares de quem está sem conexão. */
+  away: number[];
+  /** Última fala de cada lugar. */
+  emotes: (number | null)[];
+  /** Lugar do parceiro que pediu para entregar. */
+  quitting: number | null;
   note: string | null;
 }
-const blank: DuelHud = { hand: null, breath: 5000, clock: -3, phase: 'count', crowns: [0, 0], yard: -1, picked: null, rivalOnline: true, emotes: [null, null], note: null };
+const blank: DuelHud = {
+  hand: null,
+  breath: 5000,
+  clock: -3,
+  phase: 'count',
+  crowns: [0, 0],
+  yard: -1,
+  picked: null,
+  mateBreath: null,
+  away: [],
+  emotes: [null, null, null, null],
+  quitting: null,
+  note: null,
+};
 export const useDuel = create<DuelHud>(() => ({ ...blank }));
 
 /**
@@ -41,6 +60,11 @@ class Duel {
 
   get side(): PelejaSide {
     return this.live?.side ?? 0;
+  }
+
+  /** Meu lugar na partida (0 a 3); no um contra um é o próprio lado. */
+  get seat(): number {
+    return this.live?.seat ?? 0;
   }
 
   start(live: PelejaLive): void {
@@ -74,7 +98,7 @@ class Duel {
     const { live } = this;
     if (!live) return;
     const goal = Math.floor(this.now());
-    this.sim = new PelejaSim([live.players[0].towers, live.players[1].towers]);
+    this.sim = new PelejaSim([live.players[0].towers, live.players[1].towers], live.duo);
     for (const m of this.log) this.sim.add(m);
     while (this.sim.tick < goal && !this.sim.verdict) this.sim.step();
     this.sim.fx.length = 0;
@@ -106,7 +130,7 @@ class Duel {
   onMove(m: PelejaMove): void {
     if (!this.sim) return;
     this.log.push(m);
-    if (m.side === this.side) this.pending = this.pending.filter((p) => p.card !== m.card);
+    if ((m.seat ?? m.side) === this.seat) this.pending = this.pending.filter((p) => p.card !== m.card);
     // Chegou atrasada: refaz do começo (uma partida inteira leva poucos milésimos).
     if (!this.sim.add(m)) this.rebuild();
   }
@@ -132,15 +156,20 @@ class Duel {
       if (res.ok && res.data.live && res.data.live.id === this.live?.id) this.resync(res.data.live);
     });
   }
-  onRivalLink(online: boolean): void {
-    useDuel.setState({ rivalOnline: online });
+  onLink(seat: number, online: boolean): void {
+    useDuel.setState((s) => ({ away: online ? s.away.filter((n) => n !== seat) : [...new Set([...s.away, seat])] }));
   }
-  onEmote(side: PelejaSide, id: number): void {
+  onQuit(seat: number): void {
+    if (seat === this.seat || !this.live) return;
+    useDuel.setState({ quitting: seat });
+    this.say(`${this.live.players[seat].name} quer entregar`);
+  }
+  onEmote(seat: number, id: number): void {
     sfx('emote');
     const put = (v: number | null) =>
       useDuel.setState((s) => {
-        const emotes: DuelHud['emotes'] = [...s.emotes];
-        emotes[side] = v;
+        const emotes = [...s.emotes];
+        emotes[seat] = v;
         return { emotes };
       });
     put(id);
@@ -155,7 +184,7 @@ class Duel {
   }
   spare(): number {
     if (!this.sim) return 0;
-    return this.pending.reduce((left, p) => left - PELEJA_CARDS[p.card].cost * 1000, this.sim.spare(this.side));
+    return this.pending.reduce((left, p) => left - PELEJA_CARDS[p.card].cost * 1000, this.sim.spare(this.seat));
   }
   canDrop(card: PelejaCardId, x: number, y: number): boolean {
     return !!this.sim && this.sim.canDrop(this.side, card, x, y);
@@ -203,6 +232,7 @@ class Duel {
     const end = phase === 'overtime' ? PELEJA_TIME.end : PELEJA_TIME.regular;
     const clock = before ? Math.floor((this.now() * PELEJA_TICK_MS) / 1000) : Math.ceil(((end - t) * PELEJA_TICK_MS) / 1000);
     const breath = Math.max(0, Math.floor(this.spare() / 100) * 100);
+    const mateBreath = this.live?.duo ? Math.floor(sim.breath[(this.seat + 2) % 4] / 1000) * 1000 : null;
     const crowns = sim.verdict?.crowns ?? sim.crowns();
     if (phase !== s.phase) {
       if (phase === 'regular') startMusic();
@@ -211,8 +241,8 @@ class Duel {
       if (phase === 'double' || phase === 'overtime') startMusic(true);
     }
     if (phase === 'count' && clock !== s.clock) sfx('count');
-    if (phase !== s.phase || clock !== s.clock || breath !== s.breath || crowns[0] !== s.crowns[0] || crowns[1] !== s.crowns[1] || sim.yard.side !== s.yard)
-      useDuel.setState({ phase, clock, breath, crowns, yard: sim.yard.side });
+    if (phase !== s.phase || clock !== s.clock || breath !== s.breath || mateBreath !== s.mateBreath || crowns[0] !== s.crowns[0] || crowns[1] !== s.crowns[1] || sim.yard.side !== s.yard)
+      useDuel.setState({ phase, clock, breath, mateBreath, crowns, yard: sim.yard.side });
   }
 }
 export const duel = new Duel();

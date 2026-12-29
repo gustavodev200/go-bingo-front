@@ -6,6 +6,7 @@ import {
   PELEJA_CARDS,
   PELEJA_RANKS,
   PELEJA_RARITY_NAMES,
+  pelejaLevel,
   pelejaRank,
   pelejaUpgrade,
   type PelejaCardId,
@@ -45,12 +46,12 @@ const RARITY_INK: Record<PelejaRarity, string> = {
 /** Enquadramento: largura vista e altura do centro, em unidades do desenho. */
 type Framed = Parameters<typeof puppet>[0];
 const FRAMING: Partial<Record<Framed, readonly [number, number]>> = {
-  astra: [150, 62], nilo: [150, 60], vega: [146, 64], eclipse: [150, 64], zenite: [176, 66], trovao: [134, 62], moncao: [160, 74], tufao: [176, 80], goteiras: [104, 42], poca: [140, 52], ponteiros: [138, 56], tique: [140, 58], cuco: [122, 46], iris: [142, 58], ampulheta: [158, 60], meianoite: [150, 66],
-  pipas: [150, 66], baleote: [156, 52], arpao: [140, 58], ciro: [156, 58], nimbo: [168, 74], leviata: [204, 64], palhacos: [126, 52], forcudo: [156, 52], malabar: [152, 68], lola: [186, 58], mascara: [152, 66], rainha: [168, 76], brotos: [116, 50], cacto: [146, 58], rosa: [138, 54], erva: [140, 58], jade: [170, 62], orquidea: [148, 66],
-  pimentas: [110, 46], rolo: [140, 58], bolinho: [128, 48], wok: [164, 74], caramelo: [206, 66], gula: [162, 64], lanternas: [106, 42], brasa: [146, 58], sonia: [142, 62], vagao: [168, 50], gato: [156, 54], condutor: [150, 64], locomotiva: [206, 60], parafusos: [116, 50], bia: [148, 58], ima: [150, 62], britadeira: [148, 60], geladeira: [150, 58], mega: [200, 84],
-  origamis: [134, 54], marcador: [146, 60], poeta: [138, 62], rascunho: [150, 58], borrao: [156, 58], pagina: [162, 74], louva: [168, 54],
-  farol: [172, 76], ninho: [168, 74], canhao: [142, 46], estufa: [156, 68], torreta: [140, 56], estante: [168, 74], torre: [196, 92], castelo: [190, 82],
-  pacote: [130, 54], enxurrada: [136, 52], pausa: [132, 58], hora: [138, 54], confete: [134, 46], polen: [130, 54], sopa: [134, 54], tunel: [136, 56], curto: [142, 54],
+  heliografa: [150, 62], arrancada: [150, 60], prumo: [146, 64], queimada: [150, 64], zenite: [176, 66], pararraio: [134, 62], garua: [160, 74], furacao: [176, 80], respingos: [104, 42], mergulhao: [140, 52], vigias: [138, 56], atalho: [140, 58], corujas: [122, 46], nocaute: [142, 58], sepulcro: [158, 60], badalada: [150, 66],
+  planadores: [150, 66], dirigivel: [156, 52], correnteza: [140, 58], quedalivre: [156, 58], barao: [168, 74], monarca: [204, 64], capangas: [126, 52], guindaste: [156, 52], granada: [152, 68], helice: [186, 58], ninguem: [152, 66], chefona: [168, 76], mudas: [116, 50], casca: [146, 58], espinho: [138, 54], trepadeira: [140, 58], jurema: [170, 62], musgo: [148, 66],
+  fagulhas: [110, 46], bigorna: [140, 58], ariete: [128, 48], macarico: [164, 74], vulcanica: [206, 66], voraz: [162, 64], vultos: [106, 42], maquinista: [146, 58], algema: [142, 62], expresso: [168, 50], telhado: [156, 54], coveiro: [150, 64], compressor: [206, 60], robozinhos: [116, 50], chavemestra: [148, 58], bobina: [150, 62], britadeira: [148, 60], frigorifico: [150, 58], monolito: [200, 84],
+  dossies: [134, 54], virgula: [146, 60], serena: [138, 62], replay: [150, 58], breu: [156, 58], censora: [162, 74], onca: [168, 54],
+  holofote: [172, 76], hangar: [168, 74], morteiro: [142, 46], reator: [156, 68], torreta: [140, 56], antena: [168, 74], torre: [196, 92], castelo: [190, 82],
+  aurora: [130, 54], enchente: [136, 52], toque: [132, 58], folego: [138, 54], fumaca: [134, 46], esporos: [130, 54], blindagem: [134, 54], vortice: [136, 56], apagao: [142, 54],
 }; // prettier-ignore
 const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -236,6 +237,34 @@ export const rankLabel = (trophies: number) => {
 };
 export const RANKS = PELEJA_RANKS;
 
+/** Escudinho com o nível do jogador. */
+export const LevelTag = ({ level, className }: { level: number; className?: string }) => (
+  <span
+    aria-label={`Nível ${level}`}
+    className={cn(
+      'inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-t-[4px] rounded-b-[9px] border-2 border-[#1a1424] bg-[#1e9c8f] px-1 text-[11px] leading-none font-black text-white tabular-nums',
+      className,
+    )}
+  >
+    {level}
+  </span>
+);
+/** Barra de experiência até o próximo nível. */
+export function LevelBar({ xp, className }: { xp: number; className?: string }) {
+  const { level, into, need } = pelejaLevel(xp);
+  return (
+    <span className={cn('flex items-center gap-2', className)}>
+      <LevelTag level={level} />
+      <span className="h-3 flex-1 overflow-hidden rounded-full border-2 border-[#1a1424] bg-white">
+        <span className="block h-full bg-[#1e9c8f] transition-[width] duration-700" style={{ width: `${(into / need) * 100}%` }} />
+      </span>
+      <span className="text-[11px] font-bold tabular-nums">
+        {into}/{need} XP
+      </span>
+    </span>
+  );
+}
+
 const TONES = {
   red: 'bg-[linear-gradient(#ff5670,#c01f42)] text-white shadow-[0_4px_0_#6a0c26]',
   blue: 'bg-[linear-gradient(#4f92ff,#2a56c8)] text-white shadow-[0_4px_0_#142e78]',
@@ -316,92 +345,92 @@ const LACE = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://w
 /** Faixa com estrelas: repete na largura que houver. */
 export const Trim = ({ className }: { className?: string }) => <div aria-hidden className={cn('w-full bg-repeat-x', className)} style={{ backgroundImage: LACE, backgroundSize: 'auto 100%' }} />;
 
-/** Nome do jogo, inclinado como título de episódio. */
+/** Nome do jogo: capa ao vento atrás das letras, como capa de gibi. */
 export const Logo = ({ as: As = 'h1', className }: { as?: 'h1' | 'span'; className?: string }) => (
-  <As className={cn(royal.className, 'inline-flex -rotate-3 flex-col items-center leading-[.84]', className)}>
-    <span className="bg-[linear-gradient(#ffffff,#ffe14a_45%,#ff7a2a)] bg-clip-text px-[.1em] text-[1.15em] text-transparent [filter:drop-shadow(0_3px_0_#1a1424)_drop-shadow(0_0_12px_#ff5fa8aa)]">
-      DEZ
-    </span>
-    <span className="bg-[linear-gradient(#ffffff,#8fe9ff_45%,#5a7aff)] bg-clip-text px-[.1em] text-[.78em] text-transparent [filter:drop-shadow(0_3px_0_#1a1424)_drop-shadow(0_0_12px_#59a8ffaa)]">
-      MUNDOS
-    </span>
+  <As aria-label="Capas em Duelo" className={cn(royal.className, 'relative inline-flex -rotate-3 flex-col items-center leading-[.84]', className)}>
+    <svg aria-hidden viewBox="0 0 200 110" preserveAspectRatio="none" className="absolute -inset-x-[.35em] -inset-y-[.22em] -z-10 h-[calc(100%+.44em)] w-[calc(100%+.7em)]">
+      <path d="M8 14 192 4 180 40 196 62 176 74 184 104 128 94 96 108 66 92 14 102 24 66 4 46Z" fill="#e8402a" stroke="#1a1424" strokeWidth="5" strokeLinejoin="round" />
+      <path d="M8 14 192 4 180 40 20 52Z" fill="#ff7a3a" opacity=".55" />
+    </svg>
+    <span className="bg-[linear-gradient(#ffffff,#fff0c0_45%,#ffc23a)] bg-clip-text px-[.1em] text-[1.05em] text-transparent [filter:drop-shadow(0_3px_0_#1a1424)]">CAPAS</span>
+    <span className="bg-[linear-gradient(#ffffff,#c8fff4_45%,#3ad0bc)] bg-clip-text px-[.1em] text-[.6em] text-transparent [filter:drop-shadow(0_2px_0_#1a1424)]">EM DUELO</span>
   </As>
 );
 
 const STARS = Array.from({ length: 46 }, (_, i) => [(i * 61.8) % 400, (i * 37.7) % 420, 0.5 + ((i * 7) % 5) / 4]);
-/** Ilha solta no céu: cada uma leva um pedaço de mundo. */
-const Island = ({ x, y, s, top, rock, children }: { x: number; y: number; s: number; top: string; rock: string; children?: ReactNode }) => (
-  <g transform={`translate(${x} ${y}) scale(${s})`}>
-    <path d="M-62 0C-50 26-26 34-14 62-6 78 6 78 14 58 24 34 52 26 62 0Z" fill={rock} />
-    <path d="M-20 12-8 44 0 14ZM14 10 20 36 32 8Z" fill="#fff" opacity=".1" />
-    <path d="M-66 0C-60-14-30-16 0-15S60-14 66 0C40 12-40 12-66 0Z" fill={top} />
-    {children}
-  </g>
+/** Prédios em silhueta: posição, largura, altura e tipo de telhado. */
+const skyline = (seed: number, n: number, low: number, high: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const w = 400 / n;
+    return { x: i * w - 2, w: w + 4, h: low + ((i * seed) % 17) * ((high - low) / 16), top: (i * seed) % 4 };
+  });
+const FAR = skyline(7, 13, 130, 250);
+const NEAR = skyline(5, 9, 70, 170);
+const City = ({ list, fill, light }: { list: typeof FAR; fill: string; light: string }) => (
+  <>
+    {list.map(({ x, w, h, top }, i) => (
+      <g key={i}>
+        <path
+          d={`M${x} 602V${600 - h}${top === 0 ? `l${w / 2}-26 ${w / 2} 26` : top === 1 ? `v-12h${w * 0.55}v12h${w * 0.45}` : top === 2 ? `h${w * 0.45}v-34h4v34h${w * 0.55 - 4}` : `h${w}`}V602Z`}
+          fill={fill}
+        />
+        {Array.from({ length: Math.floor(h / 22) * 3 }, (_, k) =>
+          (k * 7 + i * 5) % 4 === 0 ? <path key={k} d={`M${x + w * (0.2 + (k % 3) * 0.24)} ${600 - h + 14 + Math.floor(k / 3) * 22}h5v8h-5Z`} fill={light} opacity=".85" /> : null,
+        )}
+      </g>
+    ))}
+  </>
 );
-/** Céu entre os mundos: planeta, ilhas soltas e cometas passando. */
+/** Cidade no fim da tarde, com retícula de gibi e heróis riscando o céu. */
 export function NightScene({ className }: { className?: string }) {
   return (
     <div aria-hidden className={cn('pointer-events-none overflow-hidden', className)}>
       <style>
         {
-          '@keyframes peleja-float{from{transform:translateY(-7px)}to{transform:translateY(7px)}}@keyframes peleja-comet{0%{transform:translate(0,0);opacity:0}4%{opacity:1}16%,100%{transform:translate(-70vw,42vh);opacity:0}}'
+          '@keyframes peleja-float{from{transform:translateX(-10px)}to{transform:translateX(10px)}}@keyframes peleja-comet{0%{transform:translate(0,0);opacity:0}4%{opacity:1}16%,100%{transform:translate(-70vw,-34vh);opacity:0}}'
         }
       </style>
       <svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
         <defs>
           <linearGradient id="peleja-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#130f3a" />
-            <stop offset=".45" stopColor="#3a2a8c" />
-            <stop offset=".78" stopColor="#c04a9c" />
-            <stop offset="1" stopColor="#ff9a6a" />
+            <stop offset="0" stopColor="#10204a" />
+            <stop offset=".45" stopColor="#1f5a8c" />
+            <stop offset=".74" stopColor="#ff9a5a" />
+            <stop offset="1" stopColor="#ffd98a" />
           </linearGradient>
-          <linearGradient id="peleja-planet" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ffe6b0" />
-            <stop offset="1" stopColor="#e0609a" />
+          <pattern id="peleja-dots" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+            <circle cx="4.500" cy="4.500" r="1.700" fill="#fff" />
+          </pattern>
+          <linearGradient id="peleja-fade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset=".3" stopColor="#000" />
+            <stop offset=".75" stopColor="#fff" />
           </linearGradient>
+          <mask id="peleja-mask">
+            <path d="M0 0h400v600H0Z" fill="url(#peleja-fade)" />
+          </mask>
         </defs>
         <path d="M0 0h400v600H0Z" fill="url(#peleja-sky)" />
         {STARS.map(([x, y, r], i) => (
-          <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity=".8" />
+          <circle key={i} cx={x} cy={y * 0.6} r={r} fill="#fff" opacity=".7" />
         ))}
-        <circle cx="318" cy="104" r="40" fill="url(#peleja-planet)" />
-        <ellipse cx="318" cy="104" rx="66" ry="13" transform="rotate(-18 318 104)" fill="none" stroke="#ffe9c4" strokeWidth="5" opacity=".85" />
-        <path d="M282 98a40 40 0 0 1 74-8" fill="none" stroke="url(#peleja-planet)" strokeWidth="9" />
+        <circle cx="206" cy="396" r="74" fill="#fff0b8" />
+        <path d="M0 0h400v600H0Z" fill="url(#peleja-dots)" opacity=".16" mask="url(#peleja-mask)" />
       </svg>
-      <svg viewBox="0 0 400 600" preserveAspectRatio="xMinYMax meet" className="absolute inset-0 size-full motion-safe:animate-[peleja-float_7s_ease-in-out_infinite_alternate]">
-        <Island x={66} y={232} s={0.62} top="#6fd08a" rock="#5a3f8c">
-          <path d="M-24-12v-34h12v34ZM-32-44l14-20 14 20Z" fill="#ff7a8a" />
-          <circle cx="24" cy="-30" r="17" fill="#3fa87a" />
-        </Island>
-        <Island x={48} y={420} s={0.86} top="#9fe8ff" rock="#3f3a80">
-          <path d="M-18-12v-46h36v46ZM-24-58 0-82l24 24Z" fill="#6a7ae0" />
-          <circle cy="-44" r="11" fill="#fff6d8" />
-          <path d="M0-52v8l6 4" stroke="#1a1424" strokeWidth="2.500" fill="none" />
-        </Island>
-      </svg>
-      <svg viewBox="0 0 400 600" preserveAspectRatio="xMaxYMax meet" className="absolute inset-0 size-full motion-safe:animate-[peleja-float_9s_ease-in-out_infinite_alternate]">
-        <Island x={344} y={318} s={0.72} top="#ffcf6b" rock="#4a357c">
-          <path d="M-34-12C-34-48 34-48 34-12Z" fill="#e2445c" />
-          <path d="M-12-38C-14-28-14-20-12-12h24c2-8 2-16 0-26Z" fill="#fff" />
-          <path d="M0-40v-20l18 7-18 6" fill="#ffe14a" />
-        </Island>
+      <svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full motion-safe:animate-[peleja-float_16s_ease-in-out_infinite_alternate]">
+        <g fill="#ffe3c0" opacity=".75">
+          <path d="M20 270c4-16 26-18 32-6 10-14 34-8 34 6 12 0 14 14 0 14H24c-14 0-16-14-4-14Z" />
+          <path d="M292 222c4-14 24-16 30-4 10-12 30-6 30 6 12 0 12 12 0 12h-58c-12 0-14-14-2-14Z" />
+        </g>
       </svg>
       <svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
-        {[
-          [30, 572, 58, '#fff1fa'],
-          [104, 590, 66, '#ffe0f0'],
-          [186, 584, 58, '#fff1fa'],
-          [262, 594, 70, '#ffe0f0'],
-          [348, 578, 64, '#fff1fa'],
-        ].map(([x, y, r, c]) => (
-          <circle key={x} cx={x} cy={y} r={r} fill={String(c)} opacity=".9" />
-        ))}
+        <City list={FAR} fill="#3a4a86" light="#ffcf8a" />
+        <City list={NEAR} fill="#17214e" light="#ffe9a0" />
       </svg>
-      {[18, 52, 84].map((y, i) => (
+      {[30, 58, 92].map((y, i) => (
         <span
           key={y}
-          className="absolute right-0 h-[3px] w-28 origin-right -rotate-[31deg] rounded-full bg-[linear-gradient(90deg,#fff,#8fe9ff88,transparent)] opacity-0 motion-safe:animate-[peleja-comet_9s_linear_infinite]"
-          style={{ top: `${y / 2.4}%`, animationDelay: `${i * 3.1}s` }}
+          className="absolute right-0 h-[4px] w-28 origin-right rotate-[24deg] rounded-full bg-[linear-gradient(90deg,#fff,#ffcf5a99,transparent)] opacity-0 motion-safe:animate-[peleja-comet_9s_linear_infinite]"
+          style={{ top: `${y / 1.6}%`, animationDelay: `${i * 3.1}s` }}
         />
       ))}
     </div>

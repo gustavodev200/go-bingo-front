@@ -14,7 +14,7 @@ import {
   type PelejaUnit,
 } from '@/contracts';
 import { Brush, C, INK, mix, TEAM, type Ctx } from './art/brush';
-import { star } from './art/anime';
+import { star } from './art/supers';
 import { paintField, paintRunes, themeFor } from './art/field';
 import { puppet } from './art/puppets';
 import type { Pose } from './art/rig';
@@ -24,16 +24,16 @@ import { Effects, fire, shine } from './fx';
 
 /** Altura de cada boneco no campo, em unidades (o desenho tem ~100). */
 const SIZE: Partial<Record<PelejaBodyId, number>> = {
-  goteiras: 1.45, brotos: 1.45, origamis: 1.45, lanternas: 1.55, cuco: 1.55, palhacos: 1.5, pimentas: 1.65, parafusos: 1.65, faiscas: 1.8, ponteiros: 1.85, pipas: 1.7, gato: 1.7,
-  zenite: 2.5, tufao: 2, leviata: 2.35, baleote: 1.9, forcudo: 2.2, gula: 2.45, condutor: 2.35, locomotiva: 2.1, vagao: 1.9, mega: 2.15, geladeira: 2.15, pagina: 2.1, caramelo: 2.1, cacto: 1.95, bolinho: 2, poca: 1.9, borrao: 1.95, jade: 1.9, louva: 1.9,
-  torre: 2.05, castelo: 2.1, farol: 1.75, ninho: 1.75, canhao: 1.9, estufa: 1.8, torreta: 1.75, estante: 1.7,
+  respingos: 1.45, mudas: 1.45, dossies: 1.45, vultos: 1.55, corujas: 1.55, capangas: 1.5, fagulhas: 1.65, robozinhos: 1.65, recrutas: 1.8, vigias: 1.85, planadores: 1.7, telhado: 1.7,
+  zenite: 2.5, furacao: 2, monarca: 2.35, dirigivel: 1.9, guindaste: 2.2, voraz: 2.45, coveiro: 2.35, compressor: 2.1, expresso: 1.9, monolito: 2.15, frigorifico: 2.15, censora: 2.1, vulcanica: 2.1, casca: 1.95, ariete: 2, mergulhao: 1.9, breu: 1.95, jurema: 1.9, onca: 1.9,
+  torre: 2.05, castelo: 2.1, holofote: 1.75, hangar: 1.75, morteiro: 1.9, reator: 1.8, torreta: 1.75, antena: 1.7,
 }; // prettier-ignore
 const sizeOf = (b: PelejaBodyId) => SIZE[b] ?? 1.98;
 /** Topo do desenho, para a barra de vida não cobrir o rosto. */
 const TOP: Partial<Record<PelejaBodyId, number>> = {
-  goteiras: 92, brotos: 108, origamis: 104, lanternas: 92, cuco: 82, palhacos: 116, pimentas: 98, parafusos: 108, gato: 100, bolinho: 100, baleote: 98, pipas: 124, poca: 120, cacto: 132, geladeira: 126, vagao: 110, locomotiva: 124, caramelo: 152, louva: 114,
-  mega: 184, tufao: 166, leviata: 138, pagina: 156, borrao: 128, wok: 166, nimbo: 164, rainha: 166, mascara: 146, moncao: 156, condutor: 146, sonia: 142, orquidea: 150, gula: 146, jade: 146, vega: 144,
-  farol: 160, ninho: 154, canhao: 98, estufa: 146, torreta: 122, estante: 160,
+  respingos: 92, mudas: 108, dossies: 104, vultos: 92, corujas: 82, capangas: 116, fagulhas: 98, robozinhos: 108, telhado: 100, ariete: 100, dirigivel: 98, planadores: 124, mergulhao: 120, casca: 132, frigorifico: 126, expresso: 110, compressor: 124, vulcanica: 152, onca: 114,
+  monolito: 184, furacao: 166, monarca: 138, censora: 156, breu: 128, macarico: 166, barao: 164, chefona: 166, ninguem: 146, garua: 156, coveiro: 146, algema: 142, musgo: 150, voraz: 146, jurema: 146, prumo: 144,
+  holofote: 160, hangar: 154, morteiro: 98, reator: 146, torreta: 122, antena: 160,
 }; // prettier-ignore
 const FLY = 110;
 /** Tiques de preparo antes do golpe e de volta depois dele. */
@@ -42,21 +42,37 @@ const BACK = 6;
 type Bolt = 'orb' | 'fire' | 'frost' | 'zap' | 'blade' | 'card' | 'ink' | 'ball' | 'wave' | 'pin';
 /** O que cada um dispara e a cor do disparo. */
 const SHOT: Partial<Record<PelejaBodyId, readonly [Bolt, string]>> = {
-  astra: ['zap', '#9df3ff'], farol: ['wave', '#ffe14a'], vega: ['orb', '#8a5cff'], eclipse: ['fire', C.fire], trovao: ['zap', '#ffe14a'], neon: ['blade', '#38f0ff'], moncao: ['frost', C.frost], tufao: ['zap', '#ffe14a'],
-  ponteiros: ['blade', '#ffd35c'], meianoite: ['wave', '#fff3a8'], pipas: ['ball', '#ffe14a'], brisa: ['wave', '#a8ffc8'], nimbo: ['zap', '#a9c4ff'], malabar: ['pin', '#e2574c'], canhao: ['ball', '#4a9ae0'], rainha: ['card', '#ffb03a'],
-  rosa: ['blade', '#ff8aa8'], jade: ['blade', '#8affc0'], wok: ['fire', C.fire], sonia: ['card', '#ffe9b8'], torreta: ['ball', '#ffe14a'], nina: ['ink', '#7a8aff'], poeta: ['ink', '#8affd0'], torre: ['blade', '#9df3ff'],
+  heliografa: ['zap', '#9df3ff'], holofote: ['wave', '#ffe14a'], prumo: ['orb', '#8a5cff'], queimada: ['fire', C.fire], pararraio: ['zap', '#ffe14a'], reflexa: ['blade', '#38f0ff'], garua: ['frost', C.frost], furacao: ['zap', '#ffe14a'],
+  vigias: ['blade', '#ffd35c'], badalada: ['wave', '#fff3a8'], planadores: ['ball', '#ffe14a'], termica: ['wave', '#a8ffc8'], barao: ['zap', '#a9c4ff'], granada: ['pin', '#e2574c'], morteiro: ['ball', '#4a9ae0'], chefona: ['card', '#ffb03a'],
+  espinho: ['blade', '#ff8aa8'], jurema: ['blade', '#8affc0'], macarico: ['fire', C.fire], algema: ['card', '#ffe9b8'], torreta: ['ball', '#ffe14a'], nanquim: ['ink', '#7a8aff'], serena: ['ink', '#8affd0'], torre: ['blade', '#9df3ff'],
 }; // prettier-ignore
 /** Cor do golpe de quem bate de perto. */
 const BLADE: Partial<Record<PelejaBodyId, string>> = {
-  faiscas: '#ffd35c', nilo: '#5fe0ff', zenite: '#59e6d8', goteiras: '#8ad4fa', garoa: '#ffd04a', poca: '#8ad4fa', tique: '#ffd35c', iris: '#ffe9a8', ampulheta: '#ffd35c', arpao: '#9fe8ff', leviata: '#cfe6ff', mascara: '#ff6ad0', lola: '#ff8ac0',
-  erva: '#c0ff4a', orquidea: '#ff8ad8', louva: '#a8ffa0', pimentas: C.fire, caramelo: C.fire, ramiro: '#ff7a5a', brasa: C.fire, lanternas: '#ffb84a', condutor: '#ffb84a', locomotiva: '#5fffc8', gato: '#dfe4ff', ima: '#7fd0ff', geladeira: C.frost, mega: '#ffb03a', borrao: '#ff5a8a', pagina: '#ffffff', marcador: '#ffd35c',
+  recrutas: '#ffd35c', arrancada: '#5fe0ff', zenite: '#59e6d8', respingos: '#8ad4fa', represa: '#ffd04a', mergulhao: '#8ad4fa', atalho: '#ffd35c', nocaute: '#ffe9a8', sepulcro: '#ffd35c', correnteza: '#9fe8ff', monarca: '#cfe6ff', ninguem: '#ff6ad0', helice: '#ff8ac0',
+  trepadeira: '#c0ff4a', musgo: '#ff8ad8', onca: '#a8ffa0', fagulhas: C.fire, vulcanica: C.fire, estopim: '#ff7a5a', maquinista: C.fire, vultos: '#ffb84a', coveiro: '#ffb84a', compressor: '#5fffc8', telhado: '#dfe4ff', bobina: '#7fd0ff', frigorifico: C.frost, monolito: '#ffb03a', breu: '#ff5a8a', censora: '#ffffff', virgula: '#ffd35c',
 }; // prettier-ignore
 /** Quem treme o chão ao bater. */
-const HEAVY = new Set<PelejaBodyId>(['forcudo', 'rolo', 'bolinho', 'condutor', 'locomotiva', 'vagao', 'mega', 'geladeira', 'gula', 'ampulheta', 'zenite', 'baleote', 'leviata', 'britadeira', 'ciro']);
+const HEAVY = new Set<PelejaBodyId>([
+  'guindaste',
+  'bigorna',
+  'ariete',
+  'coveiro',
+  'compressor',
+  'expresso',
+  'monolito',
+  'frigorifico',
+  'voraz',
+  'sepulcro',
+  'zenite',
+  'dirigivel',
+  'monarca',
+  'britadeira',
+  'quedalivre',
+]);
 /** Quem se desfaz em vez de tombar. */
 const REMAINS: Partial<Record<PelejaBodyId, readonly string[]>> = {
-  goteiras: ['#58b4ea', '#c4ecff'], poca: ['#3f9fd8', '#c4ecff'], tufao: ['#8fb4e6', '#dff2ff'], cuco: [C.gold, '#e8644a'], palhacos: ['#ffd04a', '#7a4fd0', '#e2574c'], parafusos: [C.steel, C.gold], geladeira: ['#dfeaf4', C.iron, '#9fe8ff'], mega: ['#b8743a', C.steel, C.gold], vagao: ['#8a3f34', C.steel], locomotiva: ['#3d3474', '#5fffc8'],
-  origamis: ['#ffffff', '#e6defa'], pagina: ['#ffffff', '#e6defa'], borrao: ['#1c1730', '#4a3f78'], rascunho: ['#f6f1e2', '#ffd04a'], rosa: ['#ffc0d0', '#ff8aa8'], bolinho: ['#fff2dc', '#e2574c'],
+  respingos: ['#58b4ea', '#c4ecff'], mergulhao: ['#3f9fd8', '#c4ecff'], furacao: ['#8fb4e6', '#dff2ff'], corujas: [C.gold, '#e8644a'], capangas: ['#ffd04a', '#7a4fd0', '#e2574c'], robozinhos: [C.steel, C.gold], frigorifico: ['#dfeaf4', C.iron, '#9fe8ff'], monolito: ['#b8743a', C.steel, C.gold], expresso: ['#8a3f34', C.steel], compressor: ['#3d3474', '#5fffc8'],
+  dossies: ['#ffffff', '#e6defa'], censora: ['#ffffff', '#e6defa'], breu: ['#1c1730', '#4a3f78'], replay: ['#f6f1e2', '#ffd04a'], espinho: ['#ffc0d0', '#ff8aa8'], ariete: ['#fff2dc', '#e2574c'],
 }; // prettier-ignore
 
 export const isLite = () => {
@@ -84,7 +100,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
   let lastDust = 0;
   const PAD_Y = 200;
   let padX = 100;
-  const theme = themeFor(pelejaRank(duel.live?.players[duel.side].trophies ?? 0).tier);
+  const theme = themeFor(pelejaRank(duel.live?.players[duel.seat].trophies ?? 0).tier);
   /** Ponto e carta sob o dedo. */
   let aim: { x: number; y: number; card: PelejaCardId } | null = null;
 
@@ -246,42 +262,42 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
 
   function castFx(card: PelejaCardId, x: number, y: number, r: number) {
     switch (card) {
-      case 'confete':
+      case 'fumaca':
         effects.boom(x, y, r * 1.1, '#ff8ad0', '#ffe14a');
         effects.confetti(x, y, 36);
         effects.quake(0.45);
         return sfx('boom');
-      case 'enxurrada':
+      case 'enchente':
         effects.ring(x, y, r * 1.1, '#6cc4f0', 700);
         effects.ring(x, y, r * 0.7, '#ffffff', 480);
         effects.chunks(x, y, 26, ['#58b4ea', '#c4ecff', '#2f86c0'], 1.1);
         effects.glow(x, y, r * 1.5, '#58b4ea', 520);
         effects.quake(0.4);
         return sfx('splash');
-      case 'pausa':
+      case 'toque':
         effects.dial(x, y, r, 90 * PELEJA_TICK_MS);
         effects.glow(x, y, r * 1.6, '#8a9cff', 500);
         effects.ring(x, y, r, '#c9d2ff', 700);
         return sfx('clock');
-      case 'polen':
+      case 'esporos':
         effects.dust(x, y, 22, r * 0.75, '#c8d86a');
         effects.rise(x, y, 26, '#fff06a', r * 0.8, 18);
         effects.ring(x, y, r, '#c8ff6a', 700);
         return sfx('roots');
-      case 'tunel':
+      case 'vortice':
         effects.vortex(x, y, r);
         effects.glow(x, y, r * 1.4, '#8a5cff', 700);
         effects.quake(0.35);
         return sfx('dash');
-      case 'curto':
+      case 'apagao':
         for (let i = 0; i < 6; i++) effects.arc(x, y - 40, x + Math.cos(i * 1.05) * r, y + Math.sin(i * 1.05) * r * 0.9, '#ffe14a');
         effects.boom(x, y - 20, r * 0.9, '#ffe14a', '#ffffff');
         effects.bolt(x, y, '#ffe14a');
         effects.quake(0.5);
         return sfx('thunder');
-      case 'hora':
-      case 'sopa': {
-        const color = card === 'hora' ? C.flame : '#8affc0';
+      case 'folego':
+      case 'blindagem': {
+        const color = card === 'folego' ? C.flame : '#8affc0';
         effects.glow(x, y, r * 1.7, color, 800);
         effects.ring(x, y, r, color, 800);
         effects.rise(x, y, 34, color, r * 0.8, 24);
@@ -303,11 +319,11 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       effects.sparks(x, y, 7, mix(own, '#ffffff', 0.4), 0.7);
       return sfx('zap');
     }
-    if (kind === 'fire' || body === 'caramelo' || body === 'pimentas') {
+    if (kind === 'fire' || body === 'vulcanica' || body === 'fagulhas') {
       effects.boom(x, h + 20, (def.splash ?? 80) * 1.1, C.fire, C.flame);
       return sfx('fire');
     }
-    if (kind === 'frost' || body === 'geladeira') {
+    if (kind === 'frost' || body === 'frigorifico') {
       effects.frost(x, y - 10, def.splash!);
       return sfx('ice');
     }
@@ -320,7 +336,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       if (kind === 'ink') effects.chunks(x, h, 5, [color, '#241a30'], 0.4);
       if (kind === 'blade') effects.lines(x, h, 4, 80, color);
       effects.sparks(x, y - 20, kind === 'zap' ? 7 : 4, color, 0.7, 16);
-      return sfx(kind === 'zap' ? 'zap' : body === 'canhao' ? 'boom' : 'thud');
+      return sfx(kind === 'zap' ? 'zap' : body === 'morteiro' ? 'boom' : 'thud');
     }
     if (HEAVY.has(body)) {
       effects.dust(x, y, 5, 70);
@@ -338,7 +354,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     // Estrela de impacto, como em quadrinho.
     effects.pow(x, h, 58, color);
     effects.sparks(x, y - 20, 3, color, 0.6, 15);
-    sfx(['gato', 'erva', 'borrao', 'cuco', 'louva'].includes(body) ? 'claw' : 'blade');
+    sfx(['telhado', 'trepadeira', 'breu', 'corujas', 'onca'].includes(body) ? 'claw' : 'blade');
   }
 
   function die(body: PelejaBodyId, side: PelejaSide, x: number, y: number, own: string) {
@@ -372,7 +388,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       const [kind, color] = SHOT[u.body] ?? ['orb', '#ffffff'];
       const lift = def.air ? FLY : 0;
       effects.glow(x + Math.cos(angle) * 60, y - (u.tower ? 280 : 115) - lift, kind === 'fire' ? 100 : 74, color, 190);
-      if (u.body === 'canhao') {
+      if (u.body === 'morteiro') {
         effects.dust(x + Math.cos(angle) * 60, y - 60, 6, 70);
         effects.quake(0.12);
       }
@@ -389,7 +405,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       effects.lines(x, y - 60, 6, def.splash!, color);
       return;
     }
-    if (['bolinho', 'caramelo', 'vagao', 'locomotiva', 'baleote'].includes(u.body)) return effects.dust(x, y, 2, 50);
+    if (['ariete', 'vulcanica', 'expresso', 'compressor', 'dirigivel'].includes(u.body)) return effects.dust(x, y, 2, 50);
     effects.slash(x + Math.cos(angle) * 14, y - 62 - (def.air ? FLY * 0.6 : 0), angle, u.body === 'zenite' ? size * 1.7 : size, color);
   }
 
@@ -530,15 +546,15 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       ctx.arc(0, 0, r * k, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      if (s.card === 'confete') {
+      if (s.card === 'fumaca') {
         // A bomba voa do castelo até o alvo.
         const from = s.side === duel.side ? PELEJA_FIELD.h - 240 : 240;
         ctx.save();
         ctx.translate(PELEJA_FIELD.w / 2 + (x - PELEJA_FIELD.w / 2) * k, from + (y - from) * k - Math.sin(k * Math.PI) * 420);
         ctx.rotate(k * 9);
-        drawPuppet(ctx, 'confete', s.side === duel.side ? 0 : 1, 0, 60, 1, 1.15);
+        drawPuppet(ctx, 'fumaca', s.side === duel.side ? 0 : 1, 0, 60, 1, 1.15);
         ctx.restore();
-      } else if (s.card === 'pacote')
+      } else if (s.card === 'aurora')
         meteors(
           ctx,
           [
@@ -812,7 +828,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     const [bx, by] = seenAt(s.x, s.y);
     const own = mix(colorOf(s.side), '#ffffff', 0.35);
     const [kind, hueShot] = SHOT[s.body] ?? ['orb', own];
-    const high = s.body === 'castelo' ? 290 : s.body === 'torre' ? 270 : s.body === 'jade' ? 165 : s.body === 'farol' ? 190 : 115 + (pelejaBody(s.body).air ? FLY : 0);
+    const high = s.body === 'castelo' ? 290 : s.body === 'torre' ? 270 : s.body === 'jurema' ? 165 : s.body === 'holofote' ? 190 : 115 + (pelejaBody(s.body).air ? FLY : 0);
     const target = sim.units.find((u) => u.id === s.target);
     const end = target ? (pelejaBody(target.body).air ? FLY + 70 : target.tower ? 110 : 62) : 40;
     const arc = kind === 'ball' ? 150 : kind === 'fire' || kind === 'pin' ? 95 : kind === 'blade' ? 40 : 18;
@@ -844,7 +860,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       b.blob([[-5, -30], [5, -30], [5, -10], [14, 12], [0, 28], [-14, 12], [-5, -10]], '#fff2d0'); // prettier-ignore
       b.line([[-6, -12], [6, -12]], 5, hueShot); // prettier-ignore
     } else if (kind === 'ball') {
-      b.oval(0, 0, s.body === 'canhao' ? 30 : 13, s.body === 'canhao' ? 30 : 13, hueShot);
+      b.oval(0, 0, s.body === 'morteiro' ? 30 : 13, s.body === 'morteiro' ? 30 : 13, hueShot);
       shine(ctx, 0, 0, 50, hueShot, 0.5);
     } else if (kind === 'ink') {
       b.blob([[30, 0], [6, -15], [-30, -6 + Math.sin(now / 60) * 5], [-16, 0], [-34, 7], [6, 15]], mix(hueShot, '#1c1730', 0.55)); // prettier-ignore

@@ -2,7 +2,7 @@
 
 import { Flag, HelpCircle, MessageCircle, Settings2, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PELEJA_CARDS, PELEJA_EMOTES, PELEJA_PACKS, type PelejaCardId, type PelejaEnd, type PelejaLive } from '@/contracts';
+import { PELEJA_BIG_LEVEL, PELEJA_CARDS, PELEJA_EMOTES, PELEJA_PACKS, pelejaLevel, type PelejaCardId, type PelejaEnd, type PelejaLive } from '@/contracts';
 import { cn } from '@/lib/utils';
 import { sfx, startMusic, stopMusic } from './audio';
 import { duel, useDuel } from './duel';
@@ -10,7 +10,7 @@ import { Manual } from './manual';
 import { SettingsPanel } from './panels';
 import { mountStage, stageDrag } from './stage';
 import { usePeleja } from './store';
-import { Trim, Btn, CardFace, Coin, Chest, Cup, RankBadge, rankLabel, Title } from './ui';
+import { Trim, Btn, CardFace, Coin, Chest, Cup, LevelBar, LevelTag, RankBadge, rankLabel, Title } from './ui';
 
 /** Estrela conquistada. */
 const Banner = ({ on, team }: { on: boolean; team: 'blue' | 'red' }) => (
@@ -23,9 +23,16 @@ const Banner = ({ on, team }: { on: boolean; team: 'blue' | 'red' }) => (
 export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [menu, setMenu] = useState<'emotes' | 'options' | 'manual' | 'settings' | 'giveup' | null>(null);
-  const { clock, phase, crowns, yard, rivalOnline, emotes, note } = useDuel();
+  const { clock, phase, crowns, yard, away, emotes, quitting, note, mateBreath } = useDuel();
   const me = live.side;
   const foe = me === 0 ? 1 : 0;
+  const mate = live.duo ? (live.seat + 2) % 4 : null;
+  /** Lugares de cada lado, comigo na frente. */
+  const seats = (who: 0 | 1) => (live.duo ? (who === me ? [live.seat, (live.seat + 2) % 4] : [who, who + 2]) : [who]);
+  const names = (who: 0 | 1) =>
+    seats(who)
+      .map((n) => live.players[n].name)
+      .join(' e ');
 
   // A partida só recomeça quando troca de id; quedas passam por duel.resync.
   useEffect(() => {
@@ -56,13 +63,19 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
 
   const mm = phase === 'count' ? 180 : Math.max(0, clock);
   const side = (who: 0 | 1) => {
-    const p = live.players[who];
     const mine = who === me;
+    const team = seats(who);
     return (
       <div className={cn('flex min-w-0 flex-1 items-center gap-2', !mine && 'flex-row-reverse text-right')}>
-        <RankBadge trophies={p.trophies} className="size-9" />
-        <div className="min-w-0">
-          <p className="truncate text-sm leading-tight font-extrabold">{p.name}</p>
+        {!live.duo && <RankBadge trophies={live.players[team[0]].trophies} className="size-9" />}
+        <div className="min-w-0 flex-1">
+          {team.map((n) => (
+            <p key={n} className={cn('flex items-center gap-1 leading-tight font-extrabold', live.duo ? 'text-xs' : 'text-sm', !mine && 'flex-row-reverse', away.includes(n) && 'opacity-50')}>
+              <LevelTag level={live.players[n].level} className="h-4 min-w-4 text-[9px]" />
+              <span className="truncate">{live.players[n].name}</span>
+              {away.includes(n) && <WifiOff className="size-3 shrink-0" aria-label="sem conexão" />}
+            </p>
+          ))}
           <span className={cn('flex gap-0.5', !mine && 'justify-end')} role="img" aria-label={`${crowns[who]} estrelas`}>
             {[1, 2, 3].map((n) => (
               <Banner key={n} on={crowns[who] >= n} team={mine ? 'blue' : 'red'} />
@@ -82,7 +95,7 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
               {Math.floor(mm / 60)}:{String(mm % 60).padStart(2, '0')}
             </p>
             <p className="bg-[#1a1424] text-[9px] leading-3.5 font-bold text-[#ffd778] uppercase">
-              {phase === 'overtime' ? 'desempate' : phase === 'double' ? 'mana ×2' : live.mode === 'ranked' ? 'ranqueada' : live.mode === 'cpu' ? 'treino' : 'amistoso'}
+              {phase === 'overtime' ? 'desempate' : phase === 'double' ? 'mana ×2' : `${live.duo ? '2x2 ' : ''}${live.mode === 'ranked' ? 'ranqueada' : live.mode === 'cpu' ? 'treino' : 'amistoso'}`}
             </p>
           </div>
           {side(foe)}
@@ -91,9 +104,22 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
 
       <div className="relative min-h-0 flex-1">
         <canvas ref={canvas} aria-label="Campo de batalha" className="absolute inset-0 size-full touch-none" />
-        <Emote text={emotes[foe]} className="top-2 right-3 bg-[#d42a48]" />
-        <Emote text={emotes[me]} className="bottom-3 left-3 bg-[#2f62d0]" />
-        {!rivalOnline && phase !== 'over' && (
+        {seats(foe).map((n, i) => (
+          <Emote key={n} text={emotes[n]} className={cn('right-3 bg-[#d42a48]', i ? 'top-14' : 'top-2')} />
+        ))}
+        {seats(me).map((n, i) => (
+          <Emote key={n} text={emotes[n]} className={cn('left-3', i ? 'bottom-28 bg-[#1e7f9c]' : 'bottom-16 bg-[#2f62d0]')} />
+        ))}
+        {mate !== null && mateBreath !== null && phase !== 'over' && (
+          <p
+            className="pointer-events-none absolute bottom-3 left-3 sm:left-[max(.75rem,calc(50%-22rem))] flex items-center gap-1.5 rounded-lg border-2 border-[#1a1424] bg-[#1a1448]/90 px-2 py-1 text-xs font-bold text-white"
+            aria-label={`Mana de ${live.players[mate].name}: ${mateBreath / 1000}`}
+          >
+            <span className="grid size-6 place-items-center rounded-md bg-[#6a45d6] font-black tabular-nums">{mateBreath / 1000}</span>
+            <span className="max-w-20 truncate">{live.players[mate].name}</span>
+          </p>
+        )}
+        {!live.duo && away.length > 0 && phase !== 'over' && (
           <p role="status" className="absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-[#1a1424]/85 px-3 py-1.5 text-sm font-bold whitespace-nowrap text-white">
             <WifiOff className="size-4" /> Rival caiu
           </p>
@@ -102,7 +128,7 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-[radial-gradient(circle,#1a142433,#1a1424cc)]">
             <div className="text-center text-[#f2f0ff]">
               <p className="rounded-lg bg-[#1a1424] px-4 py-1.5 text-lg font-bold">
-                {live.players[me].name} × {live.players[foe].name}
+                {names(me)} × {names(foe)}
               </p>
               <Title key={clock} as="p" className="mt-3 text-8xl text-[#ffd778] [text-shadow:0_5px_0_#1a1424] motion-safe:animate-in motion-safe:zoom-in-150 motion-safe:duration-300">
                 {Math.min(3, Math.max(1, -clock))}
@@ -172,7 +198,11 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
             aria-label="Entregar o duelo?"
             className="absolute inset-x-4 bottom-4 mx-auto max-w-sm rounded-xl border-[3px] border-[#1a1424] bg-[#f2f0ff] p-4 text-center text-[#1a1424]"
           >
-            <p className="mb-3 font-bold">Entregar o duelo? Conta como derrota.</p>
+            <p className="mb-3 font-bold">
+              {live.duo && live.players[mate!].userId && quitting !== mate
+                ? 'Entregar o duelo? Só vale se sua dupla também quiser. Conta como derrota.'
+                : 'Entregar o duelo? Conta como derrota. No primeiro minuto, quem entrega não ganha moedas.'}
+            </p>
             <div className="flex justify-center gap-3">
               <Btn tone="paper" onClick={() => setMenu(null)}>
                 Continuar
@@ -326,6 +356,8 @@ function Result({ end }: { end: PelejaEnd }) {
   const won = verdict.winner === side;
   const draw = verdict.winner === -1;
   const { closeEnd, me } = usePeleja();
+  const rivals = end.rivals.map((r) => r.name).join(' e ');
+  const cap = end.leveled !== null && end.leveled % PELEJA_BIG_LEVEL === 0 ? 'patente' : 'feira';
   return (
     <div className="absolute inset-0 z-40 grid place-items-center overflow-y-auto bg-[#1a1424]/70 p-4">
       <div
@@ -336,7 +368,10 @@ function Result({ end }: { end: PelejaEnd }) {
         <Trim className="h-5" />
         <div className="space-y-4 p-5 pt-3">
           <Title className={cn('text-5xl', won ? 'text-[#2f62d0]' : draw ? 'text-[#5d586a]' : 'text-[#d42a48]')}>{won ? 'Vitória!' : draw ? 'Empate' : 'Derrota'}</Title>
-          <p className="font-bold">{end.gaveUp ? (won ? `${end.rival.name} entregou o duelo` : 'O duelo foi entregue') : `contra ${end.rival.name}`}</p>
+          <p className="font-bold">
+            {end.gaveUp ? (won ? `${rivals} ${end.duo ? 'entregaram' : 'entregou'} o duelo` : 'O duelo foi entregue') : `contra ${rivals}`}
+            {end.mate && <span className="block text-sm font-semibold text-[#474264]">Sua dupla: {end.mate.name}</span>}
+          </p>
           <p className="flex items-center justify-center gap-4" aria-label={`Placar ${verdict.crowns[side]} a ${verdict.crowns[1 - side]}`}>
             <span className="flex gap-1">
               {[1, 2, 3].map((n) => (
@@ -352,20 +387,32 @@ function Result({ end }: { end: PelejaEnd }) {
               ))}
             </span>
           </p>
-          {end.mode === 'friend' ? (
-            <p className="text-sm">Amistoso: vale só a honra.</p>
-          ) : (
-            <div className="flex items-center justify-center gap-4 text-lg font-extrabold tabular-nums">
-              {end.mode === 'ranked' && (
-                <span className="flex items-center gap-1">
-                  {end.trophies > 0 ? '+' : ''}
-                  {end.trophies} <Cup />
-                </span>
-              )}
+          <div className="flex items-center justify-center gap-4 text-lg font-extrabold tabular-nums">
+            {end.mode === 'ranked' && (
               <span className="flex items-center gap-1">
-                +{end.coins} <Coin />
+                {end.trophies > 0 ? '+' : ''}
+                {end.trophies} <Cup />
               </span>
-              {end.pack && <Chest pack={end.pack} className="w-12" />}
+            )}
+            <span className="flex items-center gap-1">
+              +{end.coins} <Coin />
+            </span>
+            <span className="text-[#14756b]">+{end.xp} XP</span>
+            {end.pack && <Chest pack={end.pack} className="w-12" />}
+          </div>
+          {end.mode !== 'cpu' && end.coins > 0 && (
+            <p className="text-xs text-[#474264]">
+              Todos os jogadores ganham as mesmas {end.coins} moedas. A vitória rende mais XP{end.mode === 'ranked' ? ' e troféus' : ''}.
+            </p>
+          )}
+          {end.mode !== 'cpu' && end.coins === 0 && <p className="text-xs text-[#474264]">Sem moedas nesta: duelo curto demais, ausência ou limite diário de amistosos.</p>}
+          <LevelBar xp={end.xpTotal} />
+          {end.leveled !== null && (
+            <div className="flex items-center justify-center gap-3 rounded-xl border-[3px] border-[#1a1424] bg-[#bff5ea] p-3 text-left motion-safe:animate-in motion-safe:zoom-in-75">
+              <Chest pack={cap} className="w-12" />
+              <p className="leading-tight font-bold">
+                Nível {pelejaLevel(end.xpTotal).level}!<span className="block text-xs">+1 {PELEJA_PACKS[cap].name}</span>
+              </p>
             </div>
           )}
           {end.promoted && me && (

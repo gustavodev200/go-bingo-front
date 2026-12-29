@@ -12,12 +12,12 @@ export interface Theme {
   air: 'leaf' | 'ash' | 'snow';
   veil: string | null;
 }
-/** O campo muda conforme a patente: ilha verde, forja acesa, noite de neve. */
+/** O campo muda conforme a patente: parque da cidade, distrito das fábricas, avenida na neve. */
 export const THEMES: Theme[] = [
   {
-    grass: '#74b85c',
-    deep: '#2f7058',
-    road: '#e0c48c',
+    grass: '#7fc06a',
+    deep: '#2f6a62',
+    road: '#7d8496',
     water: '#2f8fd0',
     wave: '#d0f4ff',
     pine: '#2f8a62',
@@ -25,9 +25,9 @@ export const THEMES: Theme[] = [
     veil: null,
   },
   {
-    grass: '#b0785a',
+    grass: '#b98a6a',
     deep: '#5a2f48',
-    road: '#d8a884',
+    road: '#6a5a66',
     water: '#d85024',
     wave: '#ffd06a',
     pine: '#8a4058',
@@ -37,7 +37,7 @@ export const THEMES: Theme[] = [
   {
     grass: '#a8b8ea',
     deep: '#4a4a9c',
-    road: '#8c90cc',
+    road: '#5a5f94',
     water: '#3a3aa0',
     wave: '#c4d4ff',
     pine: '#4a6ab8',
@@ -145,7 +145,7 @@ function pebble(c: Ctx, x: number, y: number, color: string, s: number) {
   b.oval(x + 20 * s, y + 5, 9 * s, 7 * s, color);
 }
 
-/** Estradas de laje das torres até as passagens. */
+/** Avenidas de asfalto, das torres até as passagens. */
 function roads(b: Brush, theme: Theme, rnd: () => number) {
   const { c } = b;
   const { w, h, bankTop } = PELEJA_FIELD;
@@ -172,20 +172,27 @@ function roads(b: Brush, theme: Theme, rnd: () => number) {
     }
     c.globalAlpha = 1;
   }
-  // Lajes soltas ao longo da estrada.
-  b.pen = 0;
+  // Faixa tracejada no meio da pista.
+  c.lineWidth = 12;
+  c.setLineDash([46, 40]);
+  c.strokeStyle = '#ffe9a0';
+  c.globalAlpha = 0.85;
+  for (const x of lanes) {
+    path(x, base(x));
+    c.stroke();
+  }
+  c.setLineDash([]);
+  // Bueiros e remendos.
+  b.pen = 4;
+  c.globalAlpha = 0.5;
   for (const x of lanes)
-    for (let i = 0; i < 30; i++) {
-      const t = (i + 0.5) / 30;
-      const bx = base(x);
-      const px = (1 - t) * (1 - t) * bx + 2 * (1 - t) * t * bx + t * t * x + (rnd() - 0.5) * 118;
-      const py = (1 - t) * (1 - t) * (h - 480) + 2 * (1 - t) * t * (h - 900) + t * t * (PELEJA_FIELD.bankBottom - 30);
-      const [rx, ry, turn] = [24 + rnd() * 17, 15 + rnd() * 9, rnd() * 0.6 - 0.3];
-      c.globalAlpha = 0.45;
-      b.oval(px, py, rx, ry, mix(theme.road, i % 2 ? '#ffffff' : '#2b2547', 0.24), turn);
-      b.oval(w - px, h - py, rx, ry, mix(theme.road, i % 2 ? '#ffffff' : '#2b2547', 0.24), turn);
-      c.globalAlpha = 1;
+    for (let i = 0; i < 4; i++) {
+      const px = base(x) + (rnd() - 0.5) * 110;
+      const py = h - 560 - rnd() * 260;
+      b.oval(px, py, 19, 14, mix(theme.road, '#15101c', 0.45));
+      b.oval(w - px, h - py, 19, 14, mix(theme.road, '#15101c', 0.45));
     }
+  c.globalAlpha = 1;
   b.pen = 7;
 }
 
@@ -303,7 +310,7 @@ function border(b: Brush, w: number, h: number) {
   b.c.globalAlpha = 1;
 }
 
-/** Fora do campo: árvores redondas, tendas de feira e cristais. */
+/** Fora do campo: quarteirões da cidade, árvores e postes. */
 function outside(b: Brush, theme: Theme, w: number, h: number, padX: number, padY: number, rnd: () => number) {
   const { c } = b;
   const snow = theme.air === 'snow';
@@ -327,28 +334,19 @@ function outside(b: Brush, theme: Theme, w: number, h: number, padX: number, pad
       for (const [x, y, r] of [[-40, -92, 14], [24, -104, 13], [-10, -142, 18]]) b.oval(x, y, r, r * 0.7, snow ? '#ffffff' : mix(theme.pine, '#ffffff', 0.3)); // prettier-ignore
     });
   };
-  const tent = (cloth: string) => {
-    b.poly([[-74, 0], [-66, -62], [66, -62], [74, 0]], '#fff6e6'); // prettier-ignore
-    b.poly([[-24, 0], [-14, -58], [14, -58], [24, 0]], INK); // prettier-ignore
-    b.blob([[-88, -58], [0, -142], [88, -58], [44, -50], [0, -58], [-44, -50]], cloth); // prettier-ignore
-    b.line([[0, -136], [0, -172]], 6, C.wood); // prettier-ignore
-    b.poly([[0, -172], [38, -160], [0, -148]], C.gold); // prettier-ignore
+  const block = (wall: string, roof: string, tall: number) => {
+    b.poly([[-66, 0], [-66, -tall], [66, -tall], [66, 0]], wall); // prettier-ignore
+    b.poly([[-74, -tall], [-60, -tall - 34], [60, -tall - 34], [74, -tall]], roof); // prettier-ignore
+    b.flat(() => {
+      for (let y = -tall + 20; y < -26; y += 34) for (let x = -50; x < 44; x += 28) b.poly([[x, y], [x + 17, y], [x + 17, y + 20], [x, y + 20]], rnd() < 0.62 ? '#ffe9a0' : mix(wall, '#0c0818', 0.45)); // prettier-ignore
+      if (snow) b.poly([[-60, -tall - 34], [60, -tall - 34], [63, -tall - 24], [-63, -tall - 24]], '#ffffff'); // prettier-ignore
+    });
+    b.poly([[14, -tall - 34], [14, -tall - 62], [40, -tall - 62], [40, -tall - 34]], mix(roof, '#0c0818', 0.2)); // prettier-ignore
   };
-  const crystal = () => {
-    const hue = mix(theme.wave, '#a06aff', 0.35);
-    for (const [x, s, t] of [
-      [-32, 0.6, -0.35],
-      [34, 0.7, 0.3],
-      [0, 1, 0],
-    ]) {
-      c.save();
-      c.translate(x, 0);
-      c.rotate(t);
-      c.scale(s, s);
-      b.poly([[-26, 0], [-30, -84], [0, -132], [30, -84], [26, 0]], hue); // prettier-ignore
-      b.flat(() => b.poly([[-20, -6], [-22, -80], [0, -118], [-4, -10]], '#ffffff88')); // prettier-ignore
-      c.restore();
-    }
+  const lamp = () => {
+    b.line([[0, 0], [0, -128], [34, -142]], 10, C.iron); // prettier-ignore
+    b.oval(38, -134, 17, 10, '#fff3b8');
+    b.glow(38, -126, 70, '#ffe9a0', 0.4);
   };
   const { bankTop, bankBottom } = PELEJA_FIELD;
   for (const x of [-padX, w]) {
@@ -369,8 +367,8 @@ function outside(b: Brush, theme: Theme, w: number, h: number, padX: number, pad
   for (const [x, y] of spots) {
     const pick = rnd();
     i++;
-    if (pick < 0.08) at(x, y, 0.9, () => tent([TEAM[0], TEAM[1], '#c9b48a'][i % 3]));
-    else if (pick < 0.14) at(x, y, 0.9, crystal);
+    if (pick < 0.34) at(x, y, 0.92, () => block(mix(['#c8805a', '#8a94b4', '#d8b48a', '#7a9a9c'][i % 4], theme.deep, 0.2), ['#8a3f3a', '#4a5278', '#6a5a4a'][i % 3], 96 + (i % 4) * 26));
+    else if (pick < 0.42) at(x, y, 0.95, lamp);
     else at(x, y, 0.75 + rnd() * 0.5, tree);
   }
 }

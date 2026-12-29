@@ -27,10 +27,13 @@ export function PelejaGame() {
   // Veio pelo link de um amigo: entra na sala uma vez só.
   useEffect(() => {
     if (!ready) return;
-    const code = new URLSearchParams(window.location.search).get('sala');
-    if (!code) return;
+    const query = new URLSearchParams(window.location.search);
+    const [code, duo] = [query.get('sala'), query.get('dupla')];
+    if (!code && !duo) return;
     window.history.replaceState(null, '', '/peleja');
-    if (!usePeleja.getState().live) void usePeleja.getState().run('room_join', { code });
+    const { live: playing, run } = usePeleja.getState();
+    if (playing) return;
+    void (duo ? run('party_join', { code: duo }) : run('room_join', { code: code! }));
   }, [ready]);
 
   return (

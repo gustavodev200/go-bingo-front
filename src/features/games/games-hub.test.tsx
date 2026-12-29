@@ -42,7 +42,7 @@ describe('GamesHub', () => {
 
   it('lists the Peleja leading to the duel', () => {
     render(<GamesHub />);
-    expect(screen.getByRole('link', { name: 'Jogar Dez Mundos' })).toHaveAttribute('href', '/peleja');
+    expect(screen.getByRole('link', { name: 'Jogar Capas em Duelo' })).toHaveAttribute('href', '/peleja');
   });
 
   it('lists the Truco leading to its lobby', () => {

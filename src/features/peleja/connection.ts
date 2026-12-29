@@ -1,5 +1,18 @@
 import type { Socket } from 'socket.io-client';
-import { PELEJA_NAMESPACE, PelejaEvents, type Ack, type PelejaChallenge, type PelejaEnd, type PelejaHand, type PelejaInput, type PelejaLive, type PelejaMove, type PelejaOp, type PelejaOutput } from '@/contracts';
+import {
+  PELEJA_NAMESPACE,
+  PelejaEvents,
+  type Ack,
+  type PelejaChallenge,
+  type PelejaEnd,
+  type PelejaHand,
+  type PelejaInput,
+  type PelejaLive,
+  type PelejaMove,
+  type PelejaOp,
+  type PelejaOutput,
+  type PelejaParty,
+} from '@/contracts';
 import { createSocket } from '@/lib/socket';
 import { duel } from './duel';
 import { usePeleja } from './store';
@@ -31,8 +44,10 @@ export function connectPeleja(): () => void {
   s.on(PelejaEvents.MOVE, (m: PelejaMove) => duel.onMove(m));
   s.on(PelejaEvents.TICK, (b: { t: number; h: number }) => duel.onBeat(b.t, b.h));
   s.on(PelejaEvents.HAND, (h: PelejaHand) => duel.onHand(h));
-  s.on(PelejaEvents.EMOTE, (e: { side: 0 | 1; id: number }) => duel.onEmote(e.side, e.id));
-  s.on(PelejaEvents.LINK, (l: { online: boolean }) => duel.onRivalLink(l.online));
+  s.on(PelejaEvents.EMOTE, (e: { seat: number; id: number }) => duel.onEmote(e.seat, e.id));
+  s.on(PelejaEvents.LINK, (l: { seat: number; online: boolean }) => duel.onLink(l.seat, l.online));
+  s.on(PelejaEvents.QUIT, (q: { seat: number }) => duel.onQuit(q.seat));
+  s.on(PelejaEvents.PARTY, (p: PelejaParty | null) => store.partyNews(p));
   s.on(PelejaEvents.END, (end: PelejaEnd) => store.finish(end));
   s.on(PelejaEvents.CHALLENGE, (c: PelejaChallenge) => store.challenged(c));
   s.on(PelejaEvents.ROOM, (r: { refused?: boolean; failed?: boolean }) => store.roomNews(r));
