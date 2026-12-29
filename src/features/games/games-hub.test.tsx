@@ -108,6 +108,13 @@ describe('GamesHub', () => {
     expect(within(card).getByText('Times')).toBeInTheDocument();
   });
 
+  it('lists the Tijolada leading to its lobby', () => {
+    render(<GamesHub />);
+    const card = screen.getByRole('link', { name: 'Jogar Tijolada' });
+    expect(card).toHaveAttribute('href', '/tijolada');
+    expect(within(card).getByText('Tiro 3D')).toBeInTheDocument();
+  });
+
   it('lists the Snake.io leading to its arena', () => {
     render(<GamesHub />);
     const card = screen.getByRole('link', { name: 'Jogar Snake.io' });
