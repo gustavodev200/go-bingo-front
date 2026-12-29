@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   TIJO_COLORS,
+  TIJO_GRENADES,
   TIJO_BOXES,
   TIJO_SEAT_COLORS,
   TIJO_SMOKE_RADIUS,
@@ -31,9 +32,12 @@ import {
 import type { TijoInputs } from '../input';
 import { Predictor, Timeline, type Actor, type FrameBus } from '../netcode';
 import { placeOf, sfx, shotSound } from './audio';
+import { clamp, follow, Spring } from './anim';
 import { Figure, FigureKit } from './figure';
 import { Fx } from './fx';
-import { disposeTree } from './kit';
+import { disposeTree, gunGeometry } from './kit';
+import { makeEnvironment } from './materials';
+import { Post } from './post';
 import { ViewModel } from './viewmodel';
 import { buildWorld, type World } from './world';
 
@@ -63,11 +67,21 @@ export interface GameHost {
 const FROZEN: ReadonlySet<TijoFrame['phase']> = new Set(['countdown']);
 const rad = THREE.MathUtils.degToRad;
 
+/** Altura do que está embaixo dos pés: onde a sombra e as peças caem. */
+function floorAt(x: number, y: number, z: number): number {
+  let top = 0;
+  for (const b of TIJO_BOXES) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + 0.3 && b.y1 > top) top = b.y1;
+  return top;
+}
+
 export const colorsOf = (seat: number, mode: TijoMode): { color: string; dark: string } => {
   if (mode === 'team') return TIJO_TEAMS[tijoTeamOf(seat)];
   const color = TIJO_SEAT_COLORS[seat];
   return { color, dark: `#${new THREE.Color(color).multiplyScalar(0.35).getHexString()}` };
 };
+
+type Tier = 'low' | 'mid' | 'high';
+const MAX_RATIO: Record<Tier, number> = { low: 1.1, mid: 1.5, high: 1.75 };
 
 export class TijoGame {
   private readonly renderer: THREE.WebGLRenderer;
@@ -76,6 +90,9 @@ export class TijoGame {
   private readonly kit = new FigureKit();
   private readonly fx: Fx;
   private readonly hands: ViewModel;
+  private readonly env: THREE.WebGLRenderTarget;
+  /** Brilho, borrão e tons: só na qualidade alta, e sai de cena se o aparelho não der conta. */
+  private post: Post | null = null;
   private readonly figures = new Map<number, Figure>();
   private readonly predictor = new Predictor();
   private readonly timeline = new Timeline();
@@ -99,7 +116,19 @@ export class TijoGame {
   private goodRuns = 0;
   private counted = 0;
   private spent = 0;
-  private readonly low: boolean;
+  private readonly tier: Tier;
+  /** Tremor da câmera: molas que levam empurrões. Nunca muda a mira, só a imagem. */
+  private readonly shakeX = new Spring(260, 15);
+  private readonly shakeY = new Spring(260, 15);
+  private readonly shakeZ = new Spring(220, 13);
+  private readonly dip = new Spring(170, 15);
+  private readonly strafe = new Spring(80, 13);
+  private readonly topple = new Spring(38, 7);
+  private readonly calm: number;
+  private pain = 0;
+  private wasGround = true;
+  private fallSpeed = 0;
+  private readonly casing = new THREE.Vector3();
   private readonly quality: Quality;
   private readonly tmp = new THREE.Vector3();
 
@@ -111,39 +140,53 @@ export class TijoGame {
     quality: Quality,
   ) {
     this.quality = quality;
-    this.low = quality === 'low' || (quality === 'auto' && host.touch());
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.low, powerPreference: 'high-performance', stencil: false });
+    this.tier = quality === 'low' ? 'low' : quality === 'high' ? 'high' : host.touch() ? 'mid' : 'high';
+    const { tier } = this;
+    this.calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: tier === 'mid', powerPreference: 'high-performance', stencil: false });
     this.renderer.autoClear = false;
-    this.world = buildWorld();
-    this.world.studs.visible = !this.low;
-    if (!this.low) {
-      // O mapa não se mexe: a sombra é calculada uma vez só.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
+    this.env = makeEnvironment(this.renderer);
+    this.world = buildWorld(tier === 'high');
+    this.world.scene.environment = this.env.texture;
+    this.world.scene.environmentIntensity = 0.7;
+    this.world.studs.visible = tier !== 'low';
+    if (tier !== 'low') {
+      // Na alta os bonecos também fazem sombra; no celular só o mapa, calculada uma vez.
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.renderer.shadowMap.autoUpdate = tier === 'high';
       this.renderer.shadowMap.needsUpdate = true;
       this.world.sun.castShadow = true;
     }
-    this.fx = new Fx(this.low);
+    this.fx = new Fx(tier !== 'high', tier === 'high');
     this.world.scene.add(this.fx.group);
     this.camera.rotation.order = 'YXZ';
-    this.hands = new ViewModel(colorsOf(host.mySeat, host.mode).color);
+    this.hands = new ViewModel(colorsOf(host.mySeat, host.mode).color, this.env.texture);
+    if (tier === 'high') this.post = new Post(this.renderer, this.world.scene, this.camera, this.hands.scene, this.hands.camera);
     inputs.owned = (slot) => !this.predictor.body || tijoHas(this.predictor.body, slot);
     this.off = bus.subscribe((f) => this.receive(f));
     if (bus.latest) this.receive({ ...bus.latest, ev: [], me: { ...bus.latest.me, ev: [] } });
-    this.renderer.compile(this.world.scene, this.camera);
+    // Prepara tudo antes do primeiro quadro: sem engasgo no primeiro boneco, tiro ou explosão.
+    const sample = new THREE.Mesh(gunGeometry('he'), this.kit.skin);
+    this.world.scene.add(sample);
+    if (this.post) this.post.warm();
+    else {
+      this.renderer.compile(this.world.scene, this.camera);
+      this.renderer.compile(this.hands.scene, this.hands.camera);
+    }
+    sample.removeFromParent();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
 
-  get drawCalls(): number {
-    return this.renderer.info.render.calls;
-  }
-
   resize(w: number, h: number): void {
     this.size = { w: Math.max(1, w), h: Math.max(1, h) };
-    const cap = this.low ? 1.25 : 1.75;
-    this.renderer.setPixelRatio(Math.min(cap, window.devicePixelRatio || 1) * this.scale);
+    const ratio = Math.min(MAX_RATIO[this.tier], window.devicePixelRatio || 1) * this.scale;
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.size.w, this.size.h, false);
+    this.post?.setSize(this.size.w, this.size.h, ratio);
     this.camera.aspect = this.hands.camera.aspect = this.size.w / this.size.h;
     // Em pé, abre o ângulo para a arma caber na largura.
     this.hands.camera.fov = Math.max(58, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(rad(31)) / this.camera.aspect)));
@@ -170,8 +213,12 @@ export class TijoGame {
         this.inputs.yaw = Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw));
         this.inputs.pitch = 0;
         sfx('spawn');
-      } else if (e.k === 'hurt') sfx('hurt');
-      else {
+      } else if (e.k === 'hurt') {
+        sfx('hurt');
+        this.jolt(body.x - e.x / 100, body.z - e.z / 100, Math.min(1.6, 0.35 + e.dmg / 45));
+        this.pain = Math.min(1, this.pain + 0.3 + e.dmg / 80);
+      } else {
+        if (e.kill || e.head) this.hands.hitStop();
         sfx(e.kill ? 'kill' : e.head ? 'head' : 'hit');
       }
       this.host.onEvent(e, f.me);
@@ -183,6 +230,8 @@ export class TijoGame {
         const x = e.x / 100;
         const z = e.z / 100;
         this.fx.boom(e.g, x, e.y / 100, z);
+        const far = Math.hypot(x - body.x, z - body.z);
+        if (e.g === 0 && far < 16) this.jolt(body.x - x, body.z - z, 2.4 * (1 - far / 16));
         sfx((['boom', 'flash', 'smoke'] as const)[e.g] ?? 'boom', placeOf(x, z, ear, 46));
       } else if (e.p !== this.host.mySeat) this.othersEvent(e, f, ear);
     }
@@ -191,8 +240,9 @@ export class TijoGame {
       if (dead && !this.fallen.has(p[0])) {
         this.fallen.add(p[0]);
         const look = colorsOf(p[0], this.host.mode);
-        if (p[0] !== this.host.mySeat && this.figures.get(p[0])?.root.visible) {
-          const at = this.figures.get(p[0])!.root.position;
+        const fig = this.figures.get(p[0]);
+        if (p[0] !== this.host.mySeat && fig?.standing) {
+          const at = fig.root.position;
           this.fx.shatter(at.x, at.y, at.z, look.color, look.dark);
           sfx('die', placeOf(at.x, at.z, ear, 24));
         }
@@ -215,8 +265,31 @@ export class TijoGame {
     for (let i = 0; i < e.e.length; i += 3) {
       const [x, y, z] = [e.e[i] / 100, e.e[i + 1] / 100, e.e[i + 2] / 100];
       this.fx.tracer(from, x, y, z);
-      this.fx.impact(x, y, z, e.f & (1 << (i / 3)) ? '#f7cf3d' : '#cfd3d8', 2);
+      if (e.f & (1 << (i / 3))) this.struck(x, y, z, from.x, from.z);
+      else this.fx.impact(x, y, z, this.colorAt([x, y, z]), 2);
     }
+  }
+
+  /** Empurrão na câmera, vindo da direção (x, z) do mundo. */
+  private jolt(x: number, z: number, power: number): void {
+    const len = Math.hypot(x, z) || 1;
+    const [sin, cos] = [Math.sin(this.inputs.yaw), Math.cos(this.inputs.yaw)];
+    const side = (x * cos - z * sin) / len;
+    const ahead = (-x * sin - z * cos) / len;
+    const k = power * this.calm;
+    this.shakeX.hit(-ahead * k * 0.55 + (Math.random() - 0.5) * k * 0.3);
+    this.shakeY.hit(-side * k * 0.4);
+    this.shakeZ.hit(-side * k * 0.9 + (Math.random() - 0.5) * k * 0.4);
+  }
+
+  /** Acertou alguém neste ponto: acha quem é, faz piscar e solta lascas. */
+  private struck(x: number, y: number, z: number, fromX: number, fromZ: number): void {
+    let best: Actor | null = null;
+    for (const a of this.actors) if (a.alive && Math.hypot(a.x - x, a.z - z) < 0.7 && (!best || Math.hypot(a.x - x, a.z - z) < Math.hypot(best.x - x, best.z - z))) best = a;
+    this.fx.strike(x, y, z, best ? colorsOf(best.seat, this.host.mode).color : '#f2c230');
+    if (!best) return;
+    const len = Math.hypot(x - fromX, z - fromZ) || 1;
+    this.figures.get(best.seat)?.hurt((x - fromX) / len, (z - fromZ) / len);
   }
 
   /** Meu tiro aparece na hora; o servidor confere depois. */
@@ -227,7 +300,13 @@ export class TijoGame {
     this.hands.shot();
     const eye: [number, number, number] = [b.x, b.y + tijoEye(b.crouch), b.z];
     const range = tijoRange(weapon);
-    const [rx, , rz] = [Math.cos(cmd.yaw), 0, -Math.sin(cmd.yaw)];
+    const [rx, rz] = [Math.cos(cmd.yaw), -Math.sin(cmd.yaw)];
+    const [fx, fz] = [-Math.sin(cmd.yaw), -Math.cos(cmd.yaw)];
+    if (w.kind !== 'knife') {
+      // Tranco só no giro e no fundo da imagem: o centro da mira não sai do lugar.
+      this.shakeZ.hit((Math.random() - 0.5) * (0.3 + w.kick * 14) * this.calm);
+      this.fx.shell(this.casing.set(eye[0] + rx * 0.2 + fx * 0.42, eye[1] - 0.13, eye[2] + rz * 0.2 + fz * 0.42), rx, rz, w.kind === 'shotgun');
+    }
     for (const d of tijoShotDirs(b, cmd, weapon, heat, this.host.mySeat)) {
       const wall = tijoRayWorld(eye, d, range);
       let t = wall.t;
@@ -238,7 +317,7 @@ export class TijoGame {
       }
       const end = [eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t] as const;
       if (w.kind !== 'knife') this.fx.tracer(this.tmp.set(eye[0] + rx * 0.13 + d[0] * 0.8, eye[1] - 0.12 + d[1] * 0.8, eye[2] + rz * 0.13 + d[2] * 0.8), ...end);
-      if (flesh) this.fx.impact(...end, '#f7cf3d', 5);
+      if (flesh) this.struck(end[0], end[1], end[2], eye[0], eye[2]);
       else if (wall.axis !== null) this.fx.impact(...end, this.colorAt(end), w.pellets > 1 ? 2 : 5);
     }
   }
@@ -284,6 +363,7 @@ export class TijoGame {
       if (this.walked > 2.1) {
         this.walked = 0;
         if (Math.hypot(b.vx, b.vz) > 3.2) sfx('step', { gain: 0.4, pan: 0 });
+        this.fx.dust(b.x, b.y, b.z, 0.4, 1);
       }
     }
   }
@@ -292,7 +372,8 @@ export class TijoGame {
     this.raf = requestAnimationFrame(this.loop);
     const elapsed = now - this.last;
     this.last = now;
-    const dt = Math.min(0.1, elapsed / 1000);
+    // O relógio do primeiro quadro pode estar atrás do início: o tempo nunca anda para trás.
+    const dt = clamp(elapsed / 1000, 0, 0.1);
     this.acc = Math.min(this.acc + elapsed, TIJO_TICK_MS * 6);
     while (this.acc >= TIJO_TICK_MS) {
       this.acc -= TIJO_TICK_MS;
@@ -315,8 +396,21 @@ export class TijoGame {
     const ease = Math.min(1, dt * 22);
     this.punch[0] += (kick[0] - this.punch[0]) * ease;
     this.punch[1] += (kick[1] - this.punch[1]) * ease;
-    cam.position.set(eye.x, eye.y + (this.dead ? 0.45 : tijoEye(body.crouch)), eye.z);
-    cam.rotation.set(this.inputs.pitch + this.punch[1], this.inputs.yaw + this.punch[0], this.dead ? 0.5 : 0);
+    this.pain = Math.max(0, this.pain - dt * 2.6);
+    // Pouso: a cabeça afunda conforme a queda e levanta poeira.
+    if (body.ground && !this.wasGround && !this.dead) {
+      this.dip.hit((-0.5 - Math.min(9, -this.fallSpeed) * 0.11) * this.calm);
+      this.fx.dust(body.x, body.y, body.z, 0.7, 4);
+    }
+    this.wasGround = !!body.ground;
+    this.fallSpeed = body.vy;
+    const side = body.vx * Math.cos(this.inputs.yaw) - body.vz * Math.sin(this.inputs.yaw);
+    const lean = this.strafe.to(this.dead ? 0 : clamp(-side * 0.0036, -0.02, 0.02) * this.calm, dt);
+    const topple = this.topple.to(this.dead ? 1 : 0, dt);
+    if (!this.dead) this.topple.set(0);
+    const height = this.dead ? follow(tijoEye(0), 0.4, 1, Math.max(0, topple) * 3) : tijoEye(body.crouch) + clamp(this.dip.to(0, dt), -0.16, 0.05);
+    cam.position.set(eye.x, eye.y + height, eye.z);
+    cam.rotation.set(this.inputs.pitch + this.punch[1] + this.shakeX.to(0, dt), this.inputs.yaw + this.punch[0] + this.shakeY.to(0, dt), lean + this.shakeZ.to(0, dt) + (this.dead ? topple * 0.6 : 0));
 
     const scoped = !this.dead && body.zoom === 1 && !!held?.scope;
     // Campo de visão medido na horizontal: em pé não vira um canudo.
@@ -329,12 +423,19 @@ export class TijoGame {
     this.fx.update(dt, now, f.sm);
     this.aim(cam, scoped, held?.scope ?? 0);
 
-    const r = this.renderer;
-    r.clear();
-    r.render(this.world.scene, cam);
-    if (!this.dead) {
-      this.hands.update(body, tijoHeldIndex(body), dt, { x: this.inputs.yaw - this.lastYaw, y: this.inputs.pitch - this.lastPitch }, held?.reload ?? 0);
-      if (!scoped || (held?.scope ?? 0) > 40) {
+    this.world.sky.rotation.y = now / 260_000;
+    const dx = Math.atan2(Math.sin(this.inputs.yaw - this.lastYaw), Math.cos(this.inputs.yaw - this.lastYaw));
+    const dy = this.inputs.pitch - this.lastPitch;
+    if (!this.dead) this.hands.update(body, tijoHeldIndex(body), dt, { x: dx, y: dy }, held?.reload ?? 0, side);
+    const showHands = !this.dead && (!scoped || (held?.scope ?? 0) > 40);
+    if (this.post) {
+      const v = rad(cam.fov);
+      this.post.render((dx / (v * cam.aspect)) * 0.55 * this.calm, (-dy / v) * 0.55 * this.calm, this.pain * this.calm, showHands);
+    } else {
+      const r = this.renderer;
+      r.clear();
+      r.render(this.world.scene, cam);
+      if (showHands) {
         r.clearDepth();
         r.render(this.hands.scene, this.hands.camera);
       }
@@ -362,13 +463,15 @@ export class TijoGame {
       let fig = this.figures.get(a.seat);
       if (!fig || (ally && fig.look.name !== nickname)) {
         fig?.dispose();
-        fig = new Figure(this.kit, { ...colorsOf(a.seat, mode), kind: a.seat, name: ally ? nickname : null });
+        fig = new Figure(this.kit, { ...colorsOf(a.seat, mode), kind: a.seat, name: ally ? nickname : null }, this.tier === 'high');
         this.figures.set(a.seat, fig);
         this.world.scene.add(fig.root);
       }
-      fig.update(a, dt);
-      if (fig.walked > 2.1) {
+      fig.update(a, dt, floorAt(a.x, a.y, a.z));
+      if (fig.landed) this.fx.dust(a.x, a.y, a.z, 0.7, 4);
+      if (fig.walked > 1.6) {
         fig.walked = 0;
+        if (a.speed > 3.2) this.fx.dust(a.x, a.y, a.z, 0.45, 1);
         if (a.alive && a.speed > 3.2) sfx('step', placeOf(a.x, a.z, { x: this.camera.position.x, z: this.camera.position.z, yaw: this.inputs.yaw }, 14));
       }
     }
@@ -381,11 +484,13 @@ export class TijoGame {
   }
 
   private readonly flying: THREE.Mesh[] = [];
-  /** Granadas voando: cubinhos girando, na posição do último quadro. */
+  /** Granadas voando, girando e com rastro, na posição do último quadro. */
   private syncGrenades(now: number): void {
     const list = this.frame?.g ?? [];
     while (this.flying.length < list.length) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshLambertMaterial());
+      const m = new THREE.Mesh(gunGeometry('he'), this.kit.skin);
+      m.scale.setScalar(1.5);
+      m.castShadow = this.tier === 'high';
       this.flying.push(m);
       this.world.scene.add(m);
     }
@@ -393,10 +498,11 @@ export class TijoGame {
       const g = list[i];
       m.visible = !!g;
       if (!g) return;
+      m.geometry = gunGeometry(TIJO_GRENADES[g[1]] ?? 'he');
       m.position.lerp(this.tmp.set(g[2] / 100, g[3] / 100, g[4] / 100), m.userData.id === g[0] ? 0.4 : 1);
       m.userData.id = g[0];
       m.rotation.set(now / 130, now / 170, 0);
-      (m.material as THREE.MeshLambertMaterial).color.set(['#3da14a', '#f3f1ea', '#ef7f24'][g[1]] ?? '#fff');
+      this.fx.follow(g[0], m.position.x, m.position.y, m.position.z, now);
     });
   }
 
@@ -445,6 +551,12 @@ export class TijoGame {
     }
     if (next === this.scale) return;
     this.scale = next;
+    if (this.post && next < 0.7) {
+      // Resolução já caiu e não bastou: troca o acabamento por fluidez.
+      this.post.dispose();
+      this.post = null;
+      this.renderer.shadowMap.autoUpdate = false;
+    }
     this.resize(this.size.w, this.size.h);
   }
 
@@ -452,6 +564,9 @@ export class TijoGame {
     cancelAnimationFrame(this.raf);
     this.off();
     for (const f of this.figures.values()) f.dispose();
+    for (const m of this.flying) m.removeFromParent();
+    this.post?.dispose();
+    this.env.dispose();
     this.world.scene.remove(this.fx.group);
     this.fx.dispose();
     this.hands.dispose();
