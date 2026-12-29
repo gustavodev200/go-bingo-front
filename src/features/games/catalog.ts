@@ -123,8 +123,8 @@ export const GAMES: readonly Game[] = [
   },
   {
     id: 'peleja',
-    name: 'Coroa de Cinzas',
-    description: 'Duelo medieval ao vivo: junte magos, bruxas, ladrões e dragões, derrube o castelo rival e suba de patente.',
+    name: 'Dez Mundos',
+    description: 'Duelo de cartas ao vivo em estilo anime: junte heróis e vilões de dez mundos, derrube o castelo rival e suba de patente.',
     href: '/peleja',
     status: 'available',
     tags: ['1 contra 1', 'Cartas', 'Patentes', 'CPU'],

@@ -34,15 +34,15 @@ export function PelejaGame() {
   }, [ready]);
 
   return (
-    <div className="fixed inset-0 z-40 overflow-hidden bg-[#17112a] select-none">
+    <div className="fixed inset-0 z-40 overflow-hidden bg-[#17123c] select-none">
       <style>{'@keyframes peleja-wiggle{0%,60%,100%{rotate:0deg}70%{rotate:-7deg}80%{rotate:6deg}90%{rotate:-3deg}}'}</style>
       {!me ? (
-        <div className="grid h-full place-items-center p-6 text-center text-[#efe0bd]">
+        <div className="grid h-full place-items-center p-6 text-center text-[#f2f0ff]">
           <NightScene className="absolute inset-0" />
           <div className="relative flex flex-col items-center gap-3">
-            <Portrait id="arquimago" live className="w-48" />
+            <Portrait id="zenite" live className="w-48" />
             <Logo className="text-6xl" />
-            <p role="status">{link === 'denied' ? 'Entre com sua conta e escolha um apelido para jogar.' : link === 'offline' ? 'Sem conexão. Tentando de novo…' : 'Abrindo os portões…'}</p>
+            <p role="status">{link === 'denied' ? 'Entre com sua conta e escolha um apelido para jogar.' : link === 'offline' ? 'Sem conexão. Tentando de novo…' : 'Abrindo o portal…'}</p>
             <Link href="/" className="min-h-11 px-4 py-2 underline">
               Voltar aos jogos
             </Link>

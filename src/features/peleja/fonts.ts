@@ -1,4 +1,9 @@
-import { Cinzel } from 'next/font/google';
+import { Rubik } from 'next/font/google';
 
-/** Capitais romanas, como em lápides e proclamações reais. */
-export const royal = Cinzel({ subsets: ['latin'], weight: '900', display: 'swap' });
+/** Letra pesada e inclinada, de título de luta. */
+export const royal = Rubik({
+  subsets: ['latin'],
+  weight: '900',
+  style: 'italic',
+  display: 'swap',
+});

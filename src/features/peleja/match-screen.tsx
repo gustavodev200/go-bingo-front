@@ -2,7 +2,7 @@
 
 import { Flag, HelpCircle, MessageCircle, Settings2, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PELEJA_CARDS, PELEJA_EMOTES, type PelejaCardId, type PelejaEnd, type PelejaLive } from '@/contracts';
+import { PELEJA_CARDS, PELEJA_EMOTES, PELEJA_PACKS, type PelejaCardId, type PelejaEnd, type PelejaLive } from '@/contracts';
 import { cn } from '@/lib/utils';
 import { sfx, startMusic, stopMusic } from './audio';
 import { duel, useDuel } from './duel';
@@ -12,7 +12,7 @@ import { mountStage, stageDrag } from './stage';
 import { usePeleja } from './store';
 import { Trim, Btn, CardFace, Coin, Chest, Cup, RankBadge, rankLabel, Title } from './ui';
 
-/** Estandarte tomado. */
+/** Estrela conquistada. */
 const Banner = ({ on, team }: { on: boolean; team: 'blue' | 'red' }) => (
   <svg viewBox="0 0 20 26" aria-hidden className={cn('h-6 w-[18px] transition-all', on ? 'scale-110' : 'opacity-35 grayscale')}>
     <path d="M2 2h16v21l-8-6-8 6Z" fill={team === 'blue' ? '#3f7fe0' : '#d63a3a'} stroke="#0e0a17" strokeWidth="2.500" strokeLinejoin="round" />
@@ -63,7 +63,7 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
         <RankBadge trophies={p.trophies} className="size-9" />
         <div className="min-w-0">
           <p className="truncate text-sm leading-tight font-extrabold">{p.name}</p>
-          <span className={cn('flex gap-0.5', !mine && 'justify-end')} role="img" aria-label={`${crowns[who]} estandartes`}>
+          <span className={cn('flex gap-0.5', !mine && 'justify-end')} role="img" aria-label={`${crowns[who]} estrelas`}>
             {[1, 2, 3].map((n) => (
               <Banner key={n} on={crowns[who] >= n} team={mine ? 'blue' : 'red'} />
             ))}
@@ -73,15 +73,17 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
     );
   };
   return (
-    <div className="absolute inset-0 flex flex-col bg-[#14101f]">
-      <header className="relative z-10 border-b-2 border-[#c99a3f] bg-[linear-gradient(#2e2545,#1a1428)] pt-[env(safe-area-inset-top)] text-[#f3e6c8]">
+    <div className="absolute inset-0 flex flex-col bg-[#17123c]">
+      <header className="relative z-10 border-b-2 border-[#ffc93c] bg-[linear-gradient(#33298a,#1a1448)] pt-[env(safe-area-inset-top)] text-[#f2f0ff]">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-2 py-1.5">
           {side(me)}
-          <div className="w-19 shrink-0 overflow-hidden rounded-lg border-2 border-[#c99a3f] bg-[#efe0bd] text-center text-[#1a1424]">
-            <p role="timer" className={cn('font-display text-xl leading-6 font-bold tabular-nums', phase !== 'regular' && phase !== 'count' && 'text-[#a3222f]')}>
+          <div className="w-19 shrink-0 overflow-hidden rounded-lg border-2 border-[#ffc93c] bg-[#f2f0ff] text-center text-[#1a1424]">
+            <p role="timer" className={cn('font-display text-xl leading-6 font-bold tabular-nums', phase !== 'regular' && phase !== 'count' && 'text-[#d42a48]')}>
               {Math.floor(mm / 60)}:{String(mm % 60).padStart(2, '0')}
             </p>
-            <p className="bg-[#1a1424] text-[9px] leading-3.5 font-bold text-[#ffd778] uppercase">{phase === 'overtime' ? 'desempate' : phase === 'double' ? 'mana ×2' : live.mode === 'ranked' ? 'ranqueada' : live.mode === 'cpu' ? 'treino' : 'amistoso'}</p>
+            <p className="bg-[#1a1424] text-[9px] leading-3.5 font-bold text-[#ffd778] uppercase">
+              {phase === 'overtime' ? 'desempate' : phase === 'double' ? 'mana ×2' : live.mode === 'ranked' ? 'ranqueada' : live.mode === 'cpu' ? 'treino' : 'amistoso'}
+            </p>
           </div>
           {side(foe)}
         </div>
@@ -89,8 +91,8 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
 
       <div className="relative min-h-0 flex-1">
         <canvas ref={canvas} aria-label="Campo de batalha" className="absolute inset-0 size-full touch-none" />
-        <Emote text={emotes[foe]} className="top-2 right-3 bg-[#a3222f]" />
-        <Emote text={emotes[me]} className="bottom-3 left-3 bg-[#2b5cab]" />
+        <Emote text={emotes[foe]} className="top-2 right-3 bg-[#d42a48]" />
+        <Emote text={emotes[me]} className="bottom-3 left-3 bg-[#2f62d0]" />
         {!rivalOnline && phase !== 'over' && (
           <p role="status" className="absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-[#1a1424]/85 px-3 py-1.5 text-sm font-bold whitespace-nowrap text-white">
             <WifiOff className="size-4" /> Rival caiu
@@ -98,7 +100,7 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
         )}
         {phase === 'count' && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-[radial-gradient(circle,#1a142433,#1a1424cc)]">
-            <div className="text-center text-[#efe0bd]">
+            <div className="text-center text-[#f2f0ff]">
               <p className="rounded-lg bg-[#1a1424] px-4 py-1.5 text-lg font-bold">
                 {live.players[me].name} × {live.players[foe].name}
               </p>
@@ -109,20 +111,33 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
           </div>
         )}
         {note && (
-          <p role="status" className="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[70%] -translate-x-1/2 rounded-lg border-[3px] border-[#1a1424] bg-[#ffd778] px-3 py-1 text-center text-sm font-extrabold text-[#1a1424] motion-safe:animate-in motion-safe:zoom-in-75">
+          <p
+            role="status"
+            className="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[70%] -translate-x-1/2 rounded-lg border-[3px] border-[#1a1424] bg-[#ffd778] px-3 py-1 text-center text-sm font-extrabold text-[#1a1424] motion-safe:animate-in motion-safe:zoom-in-75"
+          >
             {note}
           </p>
         )}
         <div className="absolute right-2 bottom-2 flex flex-col gap-2 sm:right-[max(.5rem,calc(50%-22rem))]">
-          <button type="button" aria-label="Opções" onClick={() => setMenu(menu === 'options' ? null : 'options')} className="grid size-11 place-items-center rounded-lg border-[3px] border-[#1a1424] bg-[#efe0bd] text-[#1a1424]">
+          <button
+            type="button"
+            aria-label="Opções"
+            onClick={() => setMenu(menu === 'options' ? null : 'options')}
+            className="grid size-11 place-items-center rounded-lg border-[3px] border-[#1a1424] bg-[#f2f0ff] text-[#1a1424]"
+          >
             <Settings2 className="size-5" />
           </button>
-          <button type="button" aria-label="Mandar um brado" onClick={() => setMenu(menu === 'emotes' ? null : 'emotes')} className="grid size-11 place-items-center rounded-lg border-[3px] border-[#1a1424] bg-[#efe0bd] text-[#1a1424]">
+          <button
+            type="button"
+            aria-label="Mandar uma fala"
+            onClick={() => setMenu(menu === 'emotes' ? null : 'emotes')}
+            className="grid size-11 place-items-center rounded-lg border-[3px] border-[#1a1424] bg-[#f2f0ff] text-[#1a1424]"
+          >
             <MessageCircle className="size-5" />
           </button>
         </div>
         {menu === 'emotes' && (
-          <div className="absolute right-15 bottom-2 sm:right-[max(3.75rem,calc(50%-18.7rem))] grid grid-cols-2 gap-1.5 rounded-xl border-[3px] border-[#1a1424] bg-[#efe0bd] p-2 text-[#1a1424]">
+          <div className="absolute right-15 bottom-2 sm:right-[max(3.75rem,calc(50%-18.7rem))] grid grid-cols-2 gap-1.5 rounded-xl border-[3px] border-[#1a1424] bg-[#f2f0ff] p-2 text-[#1a1424]">
             {PELEJA_EMOTES.map((text, id) => (
               <button
                 key={text}
@@ -139,7 +154,7 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
           </div>
         )}
         {menu === 'options' && (
-          <div className="absolute right-15 bottom-2 sm:right-[max(3.75rem,calc(50%-18.7rem))] flex w-52 flex-col gap-2 rounded-xl border-[3px] border-[#1a1424] bg-[#efe0bd] p-2">
+          <div className="absolute right-15 bottom-2 sm:right-[max(3.75rem,calc(50%-18.7rem))] flex w-52 flex-col gap-2 rounded-xl border-[3px] border-[#1a1424] bg-[#f2f0ff] p-2">
             <Btn tone="paper" onClick={() => setMenu('manual')}>
               <HelpCircle className="size-5" /> Manual
             </Btn>
@@ -152,7 +167,11 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
           </div>
         )}
         {menu === 'giveup' && (
-          <div role="alertdialog" aria-label="Entregar o duelo?" className="absolute inset-x-4 bottom-4 mx-auto max-w-sm rounded-xl border-[3px] border-[#1a1424] bg-[#efe0bd] p-4 text-center text-[#1a1424]">
+          <div
+            role="alertdialog"
+            aria-label="Entregar o duelo?"
+            className="absolute inset-x-4 bottom-4 mx-auto max-w-sm rounded-xl border-[3px] border-[#1a1424] bg-[#f2f0ff] p-4 text-center text-[#1a1424]"
+          >
             <p className="mb-3 font-bold">Entregar o duelo? Conta como derrota.</p>
             <div className="flex justify-center gap-3">
               <Btn tone="paper" onClick={() => setMenu(null)}>
@@ -180,12 +199,30 @@ export function MatchScreen({ live, end }: { live: PelejaLive; end: PelejaEnd | 
 }
 
 const Emote = ({ text, className }: { text: number | null; className: string }) =>
-  text === null ? null : <p className={cn('pointer-events-none absolute z-10 rounded-xl border-[3px] border-[#1a1424] px-3 py-1.5 text-lg font-extrabold text-white motion-safe:animate-in motion-safe:zoom-in-50', className)}>{PELEJA_EMOTES[text]}</p>;
+  text === null ? null : (
+    <p
+      className={cn(
+        'pointer-events-none absolute z-10 rounded-xl border-[3px] border-[#1a1424] px-3 py-1.5 text-lg font-extrabold text-white motion-safe:animate-in motion-safe:zoom-in-50',
+        className,
+      )}
+    >
+      {PELEJA_EMOTES[text]}
+    </p>
+  );
 
 function HandBar({ bonus }: { bonus: boolean }) {
   const { hand, breath, picked, phase } = useDuel();
-  const [dragging, setDragging] = useState<{ card: PelejaCardId; x: number; y: number } | null>(null);
-  const from = useRef<{ card: PelejaCardId; x: number; y: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState<{
+    card: PelejaCardId;
+    x: number;
+    y: number;
+  } | null>(null);
+  const from = useRef<{
+    card: PelejaCardId;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null>(null);
   const levels = usePeleja((s) => s.me?.state.cards);
   const friend = usePeleja((s) => s.live?.mode === 'friend');
   const full = Math.floor(breath / 1000);
@@ -207,10 +244,10 @@ function HandBar({ bonus }: { bonus: boolean }) {
     else duel.pick(f.card);
   };
   return (
-    <footer className="relative z-10 border-t-2 border-[#c99a3f] bg-[linear-gradient(#2e2545,#17111f)] pb-[max(.5rem,env(safe-area-inset-bottom))]">
+    <footer className="relative z-10 border-t-2 border-[#ffc93c] bg-[linear-gradient(#33298a,#17123c)] pb-[max(.5rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto max-w-xl px-2 pt-1.5 lg:max-w-md [@media(max-height:740px)]:max-w-[19rem]">
         <div className="flex items-end gap-2 pt-1.5">
-          <div className="w-12 shrink-0 text-center text-[6.500px] [@media(max-height:740px)]:w-10 [@media(max-height:740px)]:text-[5.500px] text-[#efe0bd]">
+          <div className="w-12 shrink-0 text-center text-[6.500px] [@media(max-height:740px)]:w-10 [@media(max-height:740px)]:text-[5.500px] text-[#f2f0ff]">
             <p className="mb-1 text-[10px] font-bold">Próxima</p>
             {hand && <CardFace key={hand.next} id={hand.next} />}
           </div>
@@ -227,7 +264,12 @@ function HandBar({ bonus }: { bonus: boolean }) {
                   disabled={phase === 'over'}
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
-                    from.current = { card: id, x: e.clientX, y: e.clientY, moved: false };
+                    from.current = {
+                      card: id,
+                      x: e.clientX,
+                      y: e.clientY,
+                      moved: false,
+                    };
                   }}
                   onPointerMove={move}
                   onPointerUp={up}
@@ -239,7 +281,11 @@ function HandBar({ bonus }: { bonus: boolean }) {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') duel.pick(id);
                   }}
-                  className={cn('touch-none transition-transform motion-safe:animate-in motion-safe:slide-in-from-left-4 focus-visible:outline-3 focus-visible:outline-[#ffd778]', picked === id && '-translate-y-3', dragging?.card === id && 'opacity-40')}
+                  className={cn(
+                    'touch-none transition-transform motion-safe:animate-in motion-safe:slide-in-from-left-4 focus-visible:outline-3 focus-visible:outline-[#ffd778]',
+                    picked === id && '-translate-y-3',
+                    dragging?.card === id && 'opacity-40',
+                  )}
                 >
                   <CardFace id={id} level={friend ? 5 : (levels?.[id]?.l ?? 1)} className={picked === id ? 'shadow-[0_0_0_4px_#ffd778]' : ''}>
                     {short && <span className="absolute inset-x-0 top-0 bg-[#1a1424]/60" style={{ height: `${(1 - breath / cost) * 100}%` }} />}
@@ -251,7 +297,14 @@ function HandBar({ bonus }: { bonus: boolean }) {
         </div>
         {/* Cristais de mana: acendem um a um. */}
         <div className="mt-2.5 flex items-center gap-2 [@media(max-height:740px)]:mt-1.5" role="meter" aria-label="Mana" aria-valuemin={0} aria-valuemax={10} aria-valuenow={full}>
-          <span className={cn('grid h-9 w-11 shrink-0 place-items-center rounded-xl border-[3px] border-[#0e0a17] text-lg font-black text-white', bonus ? 'bg-[#2b5cab] shadow-[0_0_12px_#6ea8ff]' : 'bg-[#6a45d6]')}>{full}</span>
+          <span
+            className={cn(
+              'grid h-9 w-11 shrink-0 place-items-center rounded-xl border-[3px] border-[#0e0a17] text-lg font-black text-white',
+              bonus ? 'bg-[#2f62d0] shadow-[0_0_12px_#6ea8ff]' : 'bg-[#6a45d6]',
+            )}
+          >
+            {full}
+          </span>
           <span className="flex h-7 flex-1 gap-[3px]">
             {Array.from({ length: 10 }, (_, i) => {
               const k = Math.min(1, Math.max(0, breath / 1000 - i));
@@ -275,13 +328,15 @@ function Result({ end }: { end: PelejaEnd }) {
   const { closeEnd, me } = usePeleja();
   return (
     <div className="absolute inset-0 z-40 grid place-items-center overflow-y-auto bg-[#1a1424]/70 p-4">
-      <div role="dialog" aria-label="Resultado" className="w-full max-w-sm overflow-hidden rounded-2xl border-4 border-[#1a1424] bg-[#efe0bd] text-center text-[#1a1424] motion-safe:animate-in motion-safe:zoom-in-90">
+      <div
+        role="dialog"
+        aria-label="Resultado"
+        className="w-full max-w-sm overflow-hidden rounded-2xl border-4 border-[#1a1424] bg-[#f2f0ff] text-center text-[#1a1424] motion-safe:animate-in motion-safe:zoom-in-90"
+      >
         <Trim className="h-5" />
         <div className="space-y-4 p-5 pt-3">
-          <Title className={cn('text-5xl', won ? 'text-[#2b5cab]' : draw ? 'text-[#5d586a]' : 'text-[#a3222f]')}>{won ? 'Vitória!' : draw ? 'Empate' : 'Derrota'}</Title>
-          <p className="font-bold">
-            {end.gaveUp ? (won ? `${end.rival.name} entregou o duelo` : 'O duelo foi entregue') : `contra ${end.rival.name}`}
-          </p>
+          <Title className={cn('text-5xl', won ? 'text-[#2f62d0]' : draw ? 'text-[#5d586a]' : 'text-[#d42a48]')}>{won ? 'Vitória!' : draw ? 'Empate' : 'Derrota'}</Title>
+          <p className="font-bold">{end.gaveUp ? (won ? `${end.rival.name} entregou o duelo` : 'O duelo foi entregue') : `contra ${end.rival.name}`}</p>
           <p className="flex items-center justify-center gap-4" aria-label={`Placar ${verdict.crowns[side]} a ${verdict.crowns[1 - side]}`}>
             <span className="flex gap-1">
               {[1, 2, 3].map((n) => (
@@ -319,7 +374,7 @@ function Result({ end }: { end: PelejaEnd }) {
               <p className="leading-tight font-bold">
                 Patente nova!
                 <span className="block text-xl font-black">{rankLabel(me.trophies)}</span>
-                <span className="text-xs">+1 Baú Real</span>
+                <span className="text-xs">+1 {PELEJA_PACKS.patente.name}</span>
               </p>
             </div>
           )}

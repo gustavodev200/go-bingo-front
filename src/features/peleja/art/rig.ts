@@ -31,7 +31,13 @@ const REST: Record<Move, Omit<Key, 'at'>> = {
   claw: { hand: [25, -40], off: [-10, -36], arm: 0, lean: 0.16 },
   spin: { hand: [24, -46], off: [-24, -46], arm: -0.5, lean: 0 },
 };
-const K = (at: number, hand: Pt, off: Pt, arm: number, lean: number): Key => ({ at, hand, off, arm, lean });
+const K = (at: number, hand: Pt, off: Pt, arm: number, lean: number): Key => ({
+  at,
+  hand,
+  off,
+  arm,
+  lean,
+});
 const MOVES: Record<Move, Key[]> = {
   slash: [K(0.4, [-9, -88], [18, -50], -2.5, -0.2), K(0.55, [37, -52], [-18, -46], 0.4, 0.26), K(0.75, [31, -34], [-16, -42], 0.95, 0.16)],
   thrust: [K(0.4, [-14, -54], [16, -52], -0.06, -0.16), K(0.55, [40, -53], [6, -52], 0, 0.28), K(0.75, [32, -52], [0, -48], 0, 0.18)],
@@ -51,13 +57,26 @@ export function strike(move: Move, p: Pose): Omit<Key, 'at'> {
   if (p.k !== 'hit') {
     const w = p.k === 'walk' ? Math.sin(turn(p)) * 4 : 0;
     const y = p.k === 'idle' ? Math.sin(turn(p)) * 1.4 : 0;
-    return { hand: [rest.hand[0] - w, rest.hand[1] + y], off: [rest.off[0] + w, rest.off[1] + y], arm: rest.arm + w * 0.015, lean: rest.lean + (p.k === 'walk' ? 0.07 : 0) };
+    return {
+      hand: [rest.hand[0] - w, rest.hand[1] + y],
+      off: [rest.off[0] + w, rest.off[1] + y],
+      arm: rest.arm + w * 0.015,
+      lean: rest.lean + (p.k === 'walk' ? 0.07 : 0),
+    };
   }
   const keys: Key[] = [{ at: 0, ...rest }, ...MOVES[move], { at: 1, ...rest }];
-  const i = Math.max(1, keys.findIndex((x) => x.at >= p.f));
+  const i = Math.max(
+    1,
+    keys.findIndex((x) => x.at >= p.f),
+  );
   const [a, z] = [keys[i - 1], keys[i]];
   const t = ease(Math.min(1, Math.max(0, (p.f - a.at) / (z.at - a.at))));
-  return { hand: lerpPt(a.hand, z.hand, t), off: lerpPt(a.off, z.off, t), arm: lerp(a.arm, z.arm, t), lean: lerp(a.lean, z.lean, t) };
+  return {
+    hand: lerpPt(a.hand, z.hand, t),
+    off: lerpPt(a.off, z.off, t),
+    arm: lerp(a.arm, z.arm, t),
+    lean: lerp(a.lean, z.lean, t),
+  };
 }
 
 /** Braço ou perna com a dobra no lugar certo. */
@@ -121,7 +140,8 @@ export function human(b: Brush, o: Look, p: Pose) {
     limb(b, [dir * 5 * w, hip], f, 19, -1, 9.5 * w, o.legs ?? mix(o.top, '#000000', 0.35));
     b.blob([[f[0] - 7, f[1] - 6], [f[0] + 4, f[1] - 7], [f[0] + 13, f[1] + 1], [f[0] + 11, f[1] + 5], [f[0] - 8, f[1] + 5]], o.boots ?? C.leather); // prettier-ignore
   };
-  if (o.robe && !o.seated) {
+  const short = o.robe !== undefined && (o.hem ?? 2) > 8;
+  if (o.robe && !short && !o.seated) {
     const f = foot(-1);
     b.oval(f[0] + 3, -3, 8, 4.5, o.boots ?? C.leather);
     b.oval(foot(1)[0] + 3, -3, 8, 4.5, o.boots ?? C.leather);
@@ -144,7 +164,7 @@ export function human(b: Brush, o: Look, p: Pose) {
   if (o.seated) {
     limb(b, [2, hip], [9, hip + 27], 16, -1, 10 * w, o.legs ?? mix(o.top, '#000000', 0.35));
     b.blob([[3, hip + 23], [12, hip + 22], [21, hip + 29], [19, hip + 34], [2, hip + 33]], o.boots ?? C.leather); // prettier-ignore
-  } else if (!o.robe) {
+  } else if (!o.robe || short) {
     leg(-1);
     leg(1);
   }

@@ -2,7 +2,19 @@
 
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { PELEJA_CARDS, PELEJA_RANKS, PELEJA_RARITY_NAMES, pelejaRank, pelejaUpgrade, type PelejaCardId, type PelejaInput, type PelejaOp, type PelejaOutput, type PelejaPack, type PelejaRarity } from '@/contracts';
+import {
+  PELEJA_CARDS,
+  PELEJA_RANKS,
+  PELEJA_RARITY_NAMES,
+  pelejaRank,
+  pelejaUpgrade,
+  type PelejaCardId,
+  type PelejaInput,
+  type PelejaOp,
+  type PelejaOutput,
+  type PelejaPack,
+  type PelejaRarity,
+} from '@/contracts';
 import { cn } from '@/lib/utils';
 import { puppet } from './art/puppets';
 import type { Pose } from './art/rig';
@@ -23,12 +35,22 @@ const RARITY_FRAME: Record<PelejaRarity, string> = {
   ouro: 'linear-gradient(145deg,#fff0b0,#e0a63a 40%,#8a5316)',
   coroa: 'linear-gradient(145deg,#ffe9a0,#c46cff 38%,#5a2496 70%,#ffd778)',
 };
-const RARITY_INK: Record<PelejaRarity, string> = { ferro: '#464e63', prata: '#2f6390', ouro: '#8a5316', coroa: '#6a2bb0' };
+const RARITY_INK: Record<PelejaRarity, string> = {
+  ferro: '#464e63',
+  prata: '#2f6390',
+  ouro: '#8a5316',
+  coroa: '#6a2bb0',
+};
 
 /** Enquadramento: largura vista e altura do centro, em unidades do desenho. */
 type Framed = Parameters<typeof puppet>[0];
 const FRAMING: Partial<Record<Framed, readonly [number, number]>> = {
-  cavaleiro: [160, 66], princesa: [166, 72], cervo: [166, 72], dragao: [204, 62], javali: [138, 46], corvos: [124, 50], reiladrao: [142, 60], bruxa: [136, 60], piromante: [134, 58], torre: [186, 86], castelo: [178, 76], taverna: [172, 62], balista: [140, 52], rei: [138, 58], carrasco: [156, 54], gargula: [138, 54], lobisomem: [136, 54], dancarina: [132, 50], frasco: [128, 46], raizes: [132, 52], estrelas: [148, 52], bencao: [136, 54], braseiro: [146, 60], arquimago: [152, 66],
+  astra: [150, 62], nilo: [150, 60], vega: [146, 64], eclipse: [150, 64], zenite: [176, 66], trovao: [134, 62], moncao: [160, 74], tufao: [176, 80], goteiras: [104, 42], poca: [140, 52], ponteiros: [138, 56], tique: [140, 58], cuco: [122, 46], iris: [142, 58], ampulheta: [158, 60], meianoite: [150, 66],
+  pipas: [150, 66], baleote: [156, 52], arpao: [140, 58], ciro: [156, 58], nimbo: [168, 74], leviata: [204, 64], palhacos: [126, 52], forcudo: [156, 52], malabar: [152, 68], lola: [186, 58], mascara: [152, 66], rainha: [168, 76], brotos: [116, 50], cacto: [146, 58], rosa: [138, 54], erva: [140, 58], jade: [170, 62], orquidea: [148, 66],
+  pimentas: [110, 46], rolo: [140, 58], bolinho: [128, 48], wok: [164, 74], caramelo: [206, 66], gula: [162, 64], lanternas: [106, 42], brasa: [146, 58], sonia: [142, 62], vagao: [168, 50], gato: [156, 54], condutor: [150, 64], locomotiva: [206, 60], parafusos: [116, 50], bia: [148, 58], ima: [150, 62], britadeira: [148, 60], geladeira: [150, 58], mega: [200, 84],
+  origamis: [134, 54], marcador: [146, 60], poeta: [138, 62], rascunho: [150, 58], borrao: [156, 58], pagina: [162, 74], louva: [168, 54],
+  farol: [172, 76], ninho: [168, 74], canhao: [142, 46], estufa: [156, 68], torreta: [140, 56], estante: [168, 74], torre: [196, 92], castelo: [190, 82],
+  pacote: [130, 54], enxurrada: [136, 52], pausa: [132, 58], hora: [138, 54], confete: [134, 46], polen: [130, 54], sopa: [134, 54], tunel: [136, 56], curto: [142, 54],
 }; // prettier-ignore
 const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -71,8 +93,33 @@ export const CostTag = ({ cost, className }: { cost: number; className?: string 
   </span>
 );
 
+const Lock = () => (
+  <svg viewBox="0 0 20 22" aria-hidden className="h-[1.7em]">
+    <path d="M5 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#fff" strokeWidth="2.600" />
+    <rect x="2.500" y="9.500" width="15" height="11" rx="2.500" fill="#ffd84a" stroke="#1a1424" strokeWidth="2" />
+  </svg>
+);
+
 /** Carta: moldura do metal da raridade em volta do retrato. Tamanho vem do `text-*` e da largura de fora. */
-export function CardFace({ id, level, copies, dim, live, className, children }: { id: PelejaCardId; level?: number; copies?: number; dim?: boolean; live?: boolean; className?: string; children?: ReactNode }) {
+export function CardFace({
+  id,
+  locked,
+  level,
+  copies,
+  dim,
+  live,
+  className,
+  children,
+}: {
+  id: PelejaCardId;
+  locked?: string;
+  level?: number;
+  copies?: number;
+  dim?: boolean;
+  live?: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
   const def = PELEJA_CARDS[id];
   const need = level !== undefined ? pelejaUpgrade(id, level) : null;
   const ready = need !== null && copies !== undefined && copies >= need.copies;
@@ -80,12 +127,25 @@ export function CardFace({ id, level, copies, dim, live, className, children }: 
     <span className={cn('relative block w-full rounded-lg border-2 border-[#1a1424] p-[3px] text-[#1a1424] shadow-[0_3px_6px_#0009]', className)} style={{ background: RARITY_FRAME[def.rarity] }}>
       <span className="relative block aspect-[1/1.08] overflow-hidden rounded-[5px] border border-[#1a1424]" style={{ background: RARITY_BG[def.rarity] }}>
         <Portrait id={id} live={live} className={cn('absolute inset-x-0 top-[2%] w-full', dim && 'opacity-60 brightness-0')} />
+        {locked && (
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-[#17123c]/70 px-1 text-center text-[1.05em] leading-tight font-extrabold text-white">
+            <Lock />
+            {locked}
+          </span>
+        )}
         {children}
       </span>
-      <span className="my-[2px] grid h-[2.3em] place-items-center rounded-[3px] bg-[#efe0bd] text-center text-[.92em] leading-[1.02] font-extrabold tracking-tight">{def.name}</span>
+      <span className="my-[2px] grid h-[2.3em] place-items-center rounded-[3px] bg-[#f2f0ff] text-center text-[.92em] leading-[1.02] font-extrabold tracking-tight">{def.name}</span>
       {level !== undefined && (
         <span className="relative block h-[1.45em] overflow-hidden rounded-[4px] bg-[#1a1424] text-center text-[.88em] leading-[1.5em] font-bold text-white">
-          {copies !== undefined && need && <span className={cn('absolute inset-y-0 left-0', ready ? 'bg-[#3c7a47]' : 'bg-[#8f5607]')} style={{ width: `${Math.min(100, (copies / need.copies) * 100)}%` }} />}
+          {copies !== undefined && need && (
+            <span
+              className={cn('absolute inset-y-0 left-0', ready ? 'bg-[#3c7a47]' : 'bg-[#8f5607]')}
+              style={{
+                width: `${Math.min(100, (copies / need.copies) * 100)}%`,
+              }}
+            />
+          )}
           <span className="relative">{copies === undefined ? `Nível ${level}` : need ? `Nv ${level} · ${copies}/${need.copies}` : `Nv ${level} · máx`}</span>
         </span>
       )}
@@ -106,24 +166,28 @@ export const Coin = ({ className }: { className?: string }) => (
     <path d="M7.500 15.500 7 9.500l2.800 2L12 8l2.200 3.500 2.800-2-.5 6Z" fill="#8a5316" />
   </svg>
 );
-/** Troféu: cálice real. */
+/** Troféu. */
 export const Cup = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" aria-hidden className={cn('inline-block size-5 shrink-0', className)}>
     <path d="M5 5H1.800c0 4 1.500 6.500 5 7M19 5h3.200c0 4-1.500 6.500-5 7" fill="none" stroke="#1a1424" strokeWidth="2.400" />
     <path d="M5 2.500h14c0 7-1.500 11.500-5.500 12.500v3h3.500v3.500H7V18h3.500v-3C6.500 14 5 9.500 5 2.500Z" fill="#f0b840" stroke="#1a1424" strokeWidth="1.800" strokeLinejoin="round" />
-    <path d="m12 5 2 2.800-2 3-2-3Z" fill="#a3222f" />
+    <path d="m12 5 2 2.800-2 3-2-3Z" fill="#d42a48" />
   </svg>
 );
+/** Cápsula de prêmio: foguetinho com aletas e uma estrela na janela. */
 export function Chest({ pack, className }: { pack: PelejaPack; className?: string }) {
-  const [wood, dark, band, gem] = { feira: ['#a86a3a', '#6b3d22', '#aeb9c9', '#3f7fe0'], diario: ['#5a8a62', '#33543d', '#e0b04a', '#ff9d3c'], patente: ['#8a4fc8', '#4f2688', '#ffd778', '#ff5470'] }[pack];
+  const [shell, dark, trim] = { feira: ['#5aa8ff', '#2456b8', '#ffd84a'], diario: ['#5fdc9a', '#1f7a55', '#ff8a5c'], patente: ['#c07aff', '#5a24a8', '#ffd84a'] }[pack];
+  const ink = { stroke: '#1a1424', strokeWidth: 2.4, strokeLinejoin: 'round' } as const;
   return (
-    <svg viewBox="0 0 64 52" aria-hidden className={cn('w-16', className)}>
-      <path d="M6 24h52v22a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3Z" fill={dark} stroke="#1a1424" strokeWidth="2.600" strokeLinejoin="round" />
-      <path d="M5 25C5 11 13 4 21 4h22c8 0 16 7 16 21Z" fill={wood} stroke="#1a1424" strokeWidth="2.600" strokeLinejoin="round" />
-      <path d="M13 6.500C10 10 9.500 17 9.500 24.500V48h7V24.500c0-8 .8-15 4-20M51 6.500c3 3.500 3.500 10.500 3.500 18V48h-7V24.500c0-8-.8-15-4-20" fill={band} stroke="#1a1424" strokeWidth="1.800" />
-      <path d="M4.500 22.500h55v6h-55Z" fill={band} stroke="#1a1424" strokeWidth="2" />
-      <path d="M32 17.500 40 25l-3 10H27l-3-10Z" fill={band} stroke="#1a1424" strokeWidth="2" strokeLinejoin="round" />
-      <path d="m32 21 4 5-4 6-4-6Z" fill={gem} stroke="#1a1424" strokeWidth="1.200" />
+    <svg viewBox="0 0 64 72" aria-hidden className={cn('w-16', className)}>
+      <path d="M24 58c0 6 4 8 8 13 4-5 8-7 8-13Z" fill="#ff8a2a" {...ink} />
+      <path d="M17 36 5 50v13l14-8ZM47 36l12 14v13l-14-8Z" fill={trim} {...ink} />
+      <path d="M32 2C19 12 15 24 15 38c0 8 2 15 5 20h24c3-5 5-12 5-20C49 24 45 12 32 2Z" fill={shell} {...ink} />
+      <path d="M32 2c-7 5.500-11.500 11.500-14 18h28C43.500 13.500 39 7.500 32 2Z" fill={dark} {...ink} />
+      <path d="M20 26c-1.500 7-1.500 15 0 22" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".6" />
+      <rect x="19" y="54" width="26" height="6" rx="2" fill={dark} {...ink} />
+      <circle cx="33" cy="37" r="11" fill="#17123c" stroke={trim} strokeWidth="3" />
+      <path d="m33 29.500 2.300 4.900 5.300.7-3.900 3.700 1 5.300-4.700-2.600-4.700 2.600 1-5.300-3.900-3.700 5.300-.7Z" fill="#fff3b8" />
     </svg>
   );
 }
@@ -131,9 +195,9 @@ export function Chest({ pack, className }: { pack: PelejaPack; className?: strin
 const RANK_TONES = [
   ['#a88a68', '#6b4a30'],
   ['#a9b5c6', '#56617a'],
-  ['#8fc0ee', '#2b5cab'],
+  ['#8fc0ee', '#2f62d0'],
   ['#8fcf9a', '#2f6b45'],
-  ['#f0c25a', '#a3222f'],
+  ['#f0c25a', '#d42a48'],
   ['#ffd778', '#7d2b8c'],
   ['#e9c6ff', '#4a2a9c'],
   ['#ffe9a0', '#1a1424'],
@@ -142,7 +206,11 @@ const RANK_TONES = [
 export function RankBadge({ trophies, className }: { trophies: number; className?: string }) {
   const { tier, name, division } = pelejaRank(trophies);
   const [metal, field] = RANK_TONES[tier];
-  const ink = { stroke: '#1a1424', strokeWidth: 2.4, strokeLinejoin: 'round' } as const;
+  const ink = {
+    stroke: '#1a1424',
+    strokeWidth: 2.4,
+    strokeLinejoin: 'round',
+  } as const;
   return (
     <svg viewBox="0 0 80 80" role="img" aria-label={`Patente ${name} ${division}`} className={cn('size-16 shrink-0', className)}>
       {tier >= 6 && <path d="M22 30C10 26 4 16 2 8c-3 20 4 38 20 42ZM58 30c12-4 18-14 20-22 3 20-4 38-20 42Z" fill={metal} {...ink} />}
@@ -169,11 +237,11 @@ export const rankLabel = (trophies: number) => {
 export const RANKS = PELEJA_RANKS;
 
 const TONES = {
-  red: 'bg-[linear-gradient(#cf3a44,#8a1a27)] text-white shadow-[0_4px_0_#4a0c16]',
-  blue: 'bg-[linear-gradient(#3f7bd4,#234a8f)] text-white shadow-[0_4px_0_#11264f]',
-  gold: 'bg-[linear-gradient(#ffe08a,#d0912c)] text-[#1a1424] shadow-[0_4px_0_#7a4a12]',
-  green: 'bg-[linear-gradient(#4a9458,#2c6138)] text-white shadow-[0_4px_0_#143520]',
-  paper: 'bg-[linear-gradient(#f8edd2,#dcc896)] text-[#1a1424] shadow-[0_4px_0_#7d6a45]',
+  red: 'bg-[linear-gradient(#ff5670,#c01f42)] text-white shadow-[0_4px_0_#6a0c26]',
+  blue: 'bg-[linear-gradient(#4f92ff,#2a56c8)] text-white shadow-[0_4px_0_#142e78]',
+  gold: 'bg-[linear-gradient(#ffe66a,#ffb02a)] text-[#1a1424] shadow-[0_4px_0_#7a4a12]',
+  green: 'bg-[linear-gradient(#2f9a62,#1a6e48)] text-white shadow-[0_4px_0_#0d4028]',
+  paper: 'bg-[linear-gradient(#ffffff,#d6d4f4)] text-[#1a1424] shadow-[0_4px_0_#7a76a8]',
 } as const;
 export function Btn({ tone = 'red', className, children, onClick, ...props }: React.ComponentProps<'button'> & { tone?: keyof typeof TONES }) {
   return (
@@ -194,7 +262,9 @@ export function Btn({ tone = 'red', className, children, onClick, ...props }: Re
     </button>
   );
 }
-export const Title = ({ as: As = 'h2', className, children }: { as?: 'h1' | 'h2' | 'h3' | 'p' | 'span'; className?: string; children: ReactNode }) => <As className={cn(royal.className, 'leading-none font-normal', className)}>{children}</As>;
+export const Title = ({ as: As = 'h2', className, children }: { as?: 'h1' | 'h2' | 'h3' | 'p' | 'span'; className?: string; children: ReactNode }) => (
+  <As className={cn(royal.className, 'leading-none font-normal', className)}>{children}</As>
+);
 
 /** Janela: gaveta no celular, folha central no computador. */
 export function Sheet({ title, onClose, children, tabs, wide }: { title: string; onClose(): void; children: ReactNode; tabs?: ReactNode; wide?: boolean }) {
@@ -219,12 +289,20 @@ export function Sheet({ title, onClose, children, tabs, wide }: { title: string;
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={cn('flex max-h-[92%] w-full flex-col rounded-t-2xl border-[3px] border-[#c99a3f] bg-[#efe0bd] bg-[radial-gradient(circle_at_50%_0,#fbf2da,#e6d3a6)] text-[#1a1424] shadow-[0_0_0_3px_#1a1424] outline-none motion-safe:animate-in motion-safe:slide-in-from-bottom-10 motion-safe:duration-200 sm:rounded-2xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-xl')}
+        className={cn(
+          'flex max-h-[92%] w-full flex-col rounded-t-2xl border-[3px] border-[#ffc93c] bg-[#f2f0ff] bg-[radial-gradient(circle_at_50%_0,#ffffff,#dcdcff)] text-[#1a1424] shadow-[0_0_0_3px_#1a1424] outline-none motion-safe:animate-in motion-safe:slide-in-from-bottom-10 motion-safe:duration-200 sm:rounded-2xl',
+          wide ? 'sm:max-w-3xl' : 'sm:max-w-xl',
+        )}
       >
         <Trim className="-mt-px h-5 shrink-0 rounded-t-xl" />
         <header className="flex items-center gap-3 px-4 pt-1 pb-2">
-          <Title className="flex-1 text-2xl text-[#a3222f]">{title}</Title>
-          <button type="button" aria-label="Fechar" onClick={onClose} className="grid size-11 place-items-center rounded-lg border-[3px] border-[#1a1424] bg-white focus-visible:outline-3 focus-visible:outline-[#2b5cab]">
+          <Title className="flex-1 text-2xl text-[#d42a48]">{title}</Title>
+          <button
+            type="button"
+            aria-label="Fechar"
+            onClick={onClose}
+            className="grid size-11 place-items-center rounded-lg border-[3px] border-[#1a1424] bg-white focus-visible:outline-3 focus-visible:outline-[#2f62d0]"
+          >
             <X className="size-5" strokeWidth={3} />
           </button>
         </header>
@@ -234,61 +312,97 @@ export function Sheet({ title, onClose, children, tabs, wide }: { title: string;
     </div>
   );
 }
-const LACE = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'><path d='M0 3h40v7H0Z' fill='#c99a3f' stroke='#1a1424' stroke-width='1.600'/><path d='m20 0 7 6.500-7 11-7-11Z' fill='#a3222f' stroke='#1a1424' stroke-width='1.600'/><path d='m20 3 3.500 3.500L20 12l-3.500-5.500Z' fill='#ff8a7a'/><circle cx='0' cy='6.500' r='2.600' fill='#ffe9a0'/><circle cx='40' cy='6.500' r='2.600' fill='#ffe9a0'/></svg>")}")`;
-/** Galão dourado com pedras: repete na largura que houver. */
+const LACE = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'><path d='M0 3h40v7H0Z' fill='#ffc93c' stroke='#1a1424' stroke-width='1.600'/><path d='m20 0 2.600 5 5.600.6-4.200 3.800 1.200 5.600-5.200-2.900-5.200 2.900 1.200-5.600-4.200-3.800 5.600-.6Z' fill='#ff5f8f' stroke='#1a1424' stroke-width='1.600'/><circle cx='0' cy='6.500' r='2.600' fill='#ffe9a0'/><circle cx='40' cy='6.500' r='2.600' fill='#ffe9a0'/></svg>")}")`;
+/** Faixa com estrelas: repete na largura que houver. */
 export const Trim = ({ className }: { className?: string }) => <div aria-hidden className={cn('w-full bg-repeat-x', className)} style={{ backgroundImage: LACE, backgroundSize: 'auto 100%' }} />;
 
-/** Nome do jogo em ouro, com a coroa em cima. */
+/** Nome do jogo, inclinado como título de episódio. */
 export const Logo = ({ as: As = 'h1', className }: { as?: 'h1' | 'span'; className?: string }) => (
-  <As className={cn(royal.className, 'inline-flex flex-col items-center leading-[.86] font-black', className)}>
-    <svg viewBox="0 0 60 30" aria-hidden className="-mb-[.06em] w-[.9em]">
-      <path d="M6 27 2 7l14 9L30 2l14 14L58 7l-4 20Z" fill="#ffd778" stroke="#1a1424" strokeWidth="3" strokeLinejoin="round" />
-      <path d="m30 14 4 5-4 6-4-6Z" fill="#ff5a3c" />
-    </svg>
-    <span className="bg-[linear-gradient(#fff6d0,#f0bd4e_52%,#a8601c)] bg-clip-text text-transparent [filter:drop-shadow(0_2px_0_#1a1424)_drop-shadow(0_0_10px_#ff7a2466)]">Coroa</span>
-    <span className="-mt-[.1em] text-[.5em] tracking-[.06em] text-[#f3e6c8] [text-shadow:0_2px_0_#1a1424,0_0_12px_#ff7a24]">de Cinzas</span>
+  <As className={cn(royal.className, 'inline-flex -rotate-3 flex-col items-center leading-[.84]', className)}>
+    <span className="bg-[linear-gradient(#ffffff,#ffe14a_45%,#ff7a2a)] bg-clip-text px-[.1em] text-[1.15em] text-transparent [filter:drop-shadow(0_3px_0_#1a1424)_drop-shadow(0_0_12px_#ff5fa8aa)]">
+      DEZ
+    </span>
+    <span className="bg-[linear-gradient(#ffffff,#8fe9ff_45%,#5a7aff)] bg-clip-text px-[.1em] text-[.78em] text-transparent [filter:drop-shadow(0_3px_0_#1a1424)_drop-shadow(0_0_12px_#59a8ffaa)]">
+      MUNDOS
+    </span>
   </As>
 );
 
-const towers = (x: number, base: number, s: number) =>
-  [[-46, 60, 20], [-18, 96, 26], [16, 74, 22], [44, 52, 18]].map(([dx, h, w]) => `M${x + (dx - w / 2) * s} ${base}V${base - h * s}h${-3 * s}v${-8 * s}h${(w + 6) * s}v${8 * s}h${-3 * s}V${base}ZM${x + (dx - w / 2 - 3) * s} ${base - (h + 8) * s}l${(w / 2 + 3) * s} ${-24 * s} ${(w / 2 + 3) * s} ${24 * s}Z`).join('') + `M${x - 60 * s} ${base}v${-34 * s}h${118 * s}v${34 * s}Z`;
-const STARS = Array.from({ length: 34 }, (_, i) => [(i * 61.8) % 400, (i * 37.7) % 190, 0.5 + ((i * 7) % 5) / 4]);
-/** Noite no reino: lua, castelos ao longe, névoa e brasas no ar. */
+const STARS = Array.from({ length: 46 }, (_, i) => [(i * 61.8) % 400, (i * 37.7) % 420, 0.5 + ((i * 7) % 5) / 4]);
+/** Ilha solta no céu: cada uma leva um pedaço de mundo. */
+const Island = ({ x, y, s, top, rock, children }: { x: number; y: number; s: number; top: string; rock: string; children?: ReactNode }) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <path d="M-62 0C-50 26-26 34-14 62-6 78 6 78 14 58 24 34 52 26 62 0Z" fill={rock} />
+    <path d="M-20 12-8 44 0 14ZM14 10 20 36 32 8Z" fill="#fff" opacity=".1" />
+    <path d="M-66 0C-60-14-30-16 0-15S60-14 66 0C40 12-40 12-66 0Z" fill={top} />
+    {children}
+  </g>
+);
+/** Céu entre os mundos: planeta, ilhas soltas e cometas passando. */
 export function NightScene({ className }: { className?: string }) {
   return (
     <div aria-hidden className={cn('pointer-events-none overflow-hidden', className)}>
-      <style>{'@keyframes peleja-mist{from{transform:translateX(-6%)}to{transform:translateX(6%)}}@keyframes peleja-ember{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translate(18px,-70vh);opacity:0}}'}</style>
+      <style>
+        {
+          '@keyframes peleja-float{from{transform:translateY(-7px)}to{transform:translateY(7px)}}@keyframes peleja-comet{0%{transform:translate(0,0);opacity:0}4%{opacity:1}16%,100%{transform:translate(-70vw,42vh);opacity:0}}'
+        }
+      </style>
       <svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
         <defs>
           <linearGradient id="peleja-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#120c26" />
-            <stop offset=".55" stopColor="#3b2562" />
-            <stop offset=".82" stopColor="#a2455a" />
-            <stop offset="1" stopColor="#f08a4a" />
+            <stop offset="0" stopColor="#130f3a" />
+            <stop offset=".45" stopColor="#3a2a8c" />
+            <stop offset=".78" stopColor="#c04a9c" />
+            <stop offset="1" stopColor="#ff9a6a" />
           </linearGradient>
-          <radialGradient id="peleja-moon">
-            <stop offset="0" stopColor="#fff3d6" stopOpacity=".55" />
-            <stop offset="1" stopColor="#fff3d6" stopOpacity="0" />
-          </radialGradient>
+          <linearGradient id="peleja-planet" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffe6b0" />
+            <stop offset="1" stopColor="#e0609a" />
+          </linearGradient>
         </defs>
         <path d="M0 0h400v600H0Z" fill="url(#peleja-sky)" />
         {STARS.map(([x, y, r], i) => (
-          <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity=".75" />
+          <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity=".8" />
         ))}
-        <circle cx="306" cy="112" r="96" fill="url(#peleja-moon)" />
-        <circle cx="306" cy="112" r="30" fill="#fff3d6" />
-        <path d="M0 470 60 400l50 44 70-84 62 78 58-56 100 92v126H0Z" fill="#4a2c62" />
-        <path d={towers(292, 468, 1)} fill="#3a2354" />
-        <path d={towers(92, 498, 1.350)} fill="#281a42" />
-        <path d="M0 505c60-30 120-14 190-4s140-26 210-6v105H0Z" fill="#281a42" />
-        {[[70, 470], [118, 452], [88, 430], [276, 440], [300, 452]].map(([x, y]) => (
-          <path key={x} d={`M${x} ${y}v-8q3-5 6 0v8Z`} fill="#ffcf6b" />
-        ))}
-        <path d="M0 560c80-34 150-10 230-18s120-20 170-6v64H0Z" fill="#170f2a" />
+        <circle cx="318" cy="104" r="40" fill="url(#peleja-planet)" />
+        <ellipse cx="318" cy="104" rx="66" ry="13" transform="rotate(-18 318 104)" fill="none" stroke="#ffe9c4" strokeWidth="5" opacity=".85" />
+        <path d="M282 98a40 40 0 0 1 74-8" fill="none" stroke="url(#peleja-planet)" strokeWidth="9" />
       </svg>
-      <div className="absolute inset-x-[-10%] bottom-[8%] h-[18%] bg-[radial-gradient(closest-side,#ffffff24,transparent)] motion-safe:animate-[peleja-mist_14s_ease-in-out_infinite_alternate]" />
-      {[12, 28, 47, 63, 81, 92].map((x, i) => (
-        <span key={x} className="absolute bottom-[6%] size-1.5 rounded-full bg-[#ff9a3c] opacity-0 shadow-[0_0_8px_2px_#ff7a24] motion-safe:animate-[peleja-ember_9s_linear_infinite]" style={{ left: `${x}%`, animationDelay: `${i * -1.700}s` }} />
+      <svg viewBox="0 0 400 600" preserveAspectRatio="xMinYMax meet" className="absolute inset-0 size-full motion-safe:animate-[peleja-float_7s_ease-in-out_infinite_alternate]">
+        <Island x={66} y={232} s={0.62} top="#6fd08a" rock="#5a3f8c">
+          <path d="M-24-12v-34h12v34ZM-32-44l14-20 14 20Z" fill="#ff7a8a" />
+          <circle cx="24" cy="-30" r="17" fill="#3fa87a" />
+        </Island>
+        <Island x={48} y={420} s={0.86} top="#9fe8ff" rock="#3f3a80">
+          <path d="M-18-12v-46h36v46ZM-24-58 0-82l24 24Z" fill="#6a7ae0" />
+          <circle cy="-44" r="11" fill="#fff6d8" />
+          <path d="M0-52v8l6 4" stroke="#1a1424" strokeWidth="2.500" fill="none" />
+        </Island>
+      </svg>
+      <svg viewBox="0 0 400 600" preserveAspectRatio="xMaxYMax meet" className="absolute inset-0 size-full motion-safe:animate-[peleja-float_9s_ease-in-out_infinite_alternate]">
+        <Island x={344} y={318} s={0.72} top="#ffcf6b" rock="#4a357c">
+          <path d="M-34-12C-34-48 34-48 34-12Z" fill="#e2445c" />
+          <path d="M-12-38C-14-28-14-20-12-12h24c2-8 2-16 0-26Z" fill="#fff" />
+          <path d="M0-40v-20l18 7-18 6" fill="#ffe14a" />
+        </Island>
+      </svg>
+      <svg viewBox="0 0 400 600" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 size-full">
+        {[
+          [30, 572, 58, '#fff1fa'],
+          [104, 590, 66, '#ffe0f0'],
+          [186, 584, 58, '#fff1fa'],
+          [262, 594, 70, '#ffe0f0'],
+          [348, 578, 64, '#fff1fa'],
+        ].map(([x, y, r, c]) => (
+          <circle key={x} cx={x} cy={y} r={r} fill={String(c)} opacity=".9" />
+        ))}
+      </svg>
+      {[18, 52, 84].map((y, i) => (
+        <span
+          key={y}
+          className="absolute right-0 h-[3px] w-28 origin-right -rotate-[31deg] rounded-full bg-[linear-gradient(90deg,#fff,#8fe9ff88,transparent)] opacity-0 motion-safe:animate-[peleja-comet_9s_linear_infinite]"
+          style={{ top: `${y / 2.4}%`, animationDelay: `${i * 3.1}s` }}
+        />
       ))}
     </div>
   );
@@ -306,7 +420,7 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
             sfx('tap');
             onChange(id);
           }}
-          className={cn('min-h-11 shrink-0 rounded-lg border-2 border-[#1a1424] px-3.5 text-sm font-extrabold', value === id ? 'bg-[#1a1424] text-[#efe0bd]' : 'bg-white/60')}
+          className={cn('min-h-11 shrink-0 rounded-lg border-2 border-[#1a1424] px-3.5 text-sm font-extrabold', value === id ? 'bg-[#1a1424] text-[#f2f0ff]' : 'bg-white/60')}
         >
           {label}
         </button>
@@ -314,8 +428,10 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
     </div>
   );
 }
-export const Row = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('flex items-center gap-3 rounded-lg border-2 border-[#1a1424] bg-white/55 p-2.5', className)}>{children}</div>;
-export const Note = ({ children }: { children: ReactNode }) => <p className="py-8 text-center text-sm text-[#57452f]">{children}</p>;
+export const Row = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div className={cn('flex items-center gap-3 rounded-lg border-2 border-[#1a1424] bg-white/55 p-2.5', className)}>{children}</div>
+);
+export const Note = ({ children }: { children: ReactNode }) => <p className="py-8 text-center text-sm text-[#474264]">{children}</p>;
 
 /** Consulta ao servidor quando o painel abre (e quando `key` muda). */
 export function useQuery<K extends PelejaOp>(op: K, input: PelejaInput<K>, key: string | number = '') {

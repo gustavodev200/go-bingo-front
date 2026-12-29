@@ -33,9 +33,9 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
     ['friends', 'Amigos', Users, me.requests],
   ];
   return (
-    <div className="absolute inset-0 flex flex-col overflow-y-auto bg-[#17112a] text-[#1a1424]">
+    <div className="absolute inset-0 flex flex-col overflow-y-auto bg-[#17123c] text-[#1a1424]">
       <NightScene className="fixed inset-0" />
-      <header className="relative border-b-2 border-[#c99a3f] bg-[linear-gradient(#2e2545,#1a1428)] text-[#f3e6c8] pt-[env(safe-area-inset-top)]">
+      <header className="relative border-b-2 border-[#ffc93c] bg-[linear-gradient(#33298a,#1a1448)] text-[#f2f0ff] pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-2xl items-center gap-1 px-2 py-1.5">
           <Link href="/" aria-label="Voltar aos jogos" className="grid size-11 place-items-center">
             <ArrowLeft className="size-6" strokeWidth={3} />
@@ -44,7 +44,7 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
             <b className="block truncate">{me.name}</b>
             <span className="text-xs">#{me.tag}</span>
           </p>
-          <span className="flex items-center gap-1 rounded-lg border-2 border-[#c99a3f] bg-[#120d1e] px-2 py-1 font-extrabold tabular-nums" aria-label={`${me.coins} florins`}>
+          <span className="flex items-center gap-1 rounded-lg border-2 border-[#ffc93c] bg-[#120e34] px-2 py-1 font-extrabold tabular-nums" aria-label={`${me.coins} florins`}>
             <Coin /> {me.coins}
           </span>
           <button type="button" aria-label="Últimos duelos" onClick={() => open('history')} className="grid size-11 place-items-center">
@@ -58,34 +58,39 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
 
       <main className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-evenly gap-3.5 px-4 pt-3 pb-4">
         <div className="relative flex w-full items-end justify-center">
-          <Portrait id="arquimago" live className="-mr-4 w-[31%] max-w-[min(11rem,18vh)]" />
+          <Portrait id="zenite" live className="-mr-4 w-[31%] max-w-[min(11rem,18vh)]" />
           <div className="z-10 text-center">
             <Logo className="text-[clamp(2.2rem,min(12.5vw,8vh),4.6rem)]" />
             <p className="mt-2 text-sm font-semibold text-[#d9c9f2]">Duelo de cartas ao vivo</p>
           </div>
-          <Portrait id="princesa" side={1} live mirror className="-ml-4 w-[31%] max-w-[min(11rem,18vh)]" />
+          <Portrait id="rainha" side={1} live mirror className="-ml-4 w-[31%] max-w-[min(11rem,18vh)]" />
         </div>
 
-        <button type="button" onClick={() => open('ranking')} className="flex w-full max-w-md items-center gap-3 rounded-2xl border-[3px] border-[#1a1424] bg-[#efe0bd] p-3 text-left shadow-[0_4px_0_#1a1424]">
+        <button
+          type="button"
+          onClick={() => open('ranking')}
+          className="flex w-full max-w-md items-center gap-3 rounded-2xl border-[3px] border-[#1a1424] bg-[#f2f0ff] p-3 text-left shadow-[0_4px_0_#1a1424]"
+        >
           <RankBadge trophies={me.trophies} className="size-18" />
           <span className="min-w-0 flex-1">
-            <span className="text-xs font-bold text-[#57452f]">Sua patente</span>
+            <span className="text-xs font-bold text-[#474264]">Sua patente</span>
             <Title as="span" className="block text-xl">
               {rankLabel(me.trophies)}
             </Title>
             <span className="mt-2 block h-3.5 overflow-hidden rounded-full border-2 border-[#1a1424] bg-white">
-              <span className="block h-full bg-[#a3222f]" style={{ width: `${step * 100}%` }} />
+              <span className="block h-full bg-[#d42a48]" style={{ width: `${step * 100}%` }} />
             </span>
             <span className="mt-1 flex items-center gap-1 text-xs font-bold tabular-nums">
               <Cup className="size-4" /> {me.trophies}
-              {rank.next && ` / ${rank.next}`} · {me.wins} {me.wins === 1 ? 'vitória' : 'vitórias'}{me.streak >= 2 && ` · ${me.streak} seguidas`}
+              {rank.next && ` / ${rank.next}`} · {me.wins} {me.wins === 1 ? 'vitória' : 'vitórias'}
+              {me.streak >= 2 && ` · ${me.streak} seguidas`}
             </span>
           </span>
         </button>
 
         <div className="grid w-full max-w-md grid-cols-2 gap-3">
           <Btn className="col-span-2 min-h-16 text-2xl" onClick={() => void ranked()}>
-            <Swords className="size-7" strokeWidth={2.500} /> Duelar
+            <Swords className="size-7" strokeWidth={2.5} /> Duelar
           </Btn>
           <Btn tone="blue" className="min-h-13 px-2 text-base whitespace-nowrap" onClick={() => open('friends')}>
             <Users className="size-5" /> Com amigos
@@ -105,11 +110,11 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
                 type="button"
                 disabled={busy || (!n && !claim)}
                 onClick={() => void (claim ? act('daily', {}).then((ok) => (ok ? openPack(p) : undefined)) : openPack(p))}
-                className="relative flex flex-col items-center gap-1 rounded-xl border-[3px] border-[#1a1424] bg-[#efe0bd] px-1 py-2 text-xs leading-tight font-bold shadow-[0_3px_0_#1a1424] disabled:opacity-60 disabled:grayscale-[.7]"
+                className="relative flex flex-col items-center gap-1 rounded-xl border-[3px] border-[#1a1424] bg-[#f2f0ff] px-1 py-2 text-xs leading-tight font-bold shadow-[0_3px_0_#1a1424] disabled:opacity-60 disabled:grayscale-[.7]"
               >
                 <Chest pack={p} className={cn('w-14', (n > 0 || claim) && 'motion-safe:animate-[peleja-wiggle_1.600s_ease-in-out_infinite]')} />
                 {PELEJA_PACKS[p].name}
-                <span className="text-[#57452f]">{claim ? 'Grátis hoje' : n ? 'Toque para abrir' : p === 'patente' ? 'Suba de patente' : p === 'diario' ? 'Volta amanhã' : 'Vença duelos'}</span>
+                <span className="text-[#474264]">{claim ? 'Grátis hoje' : n ? 'Toque para abrir' : p === 'patente' ? 'Suba de patente' : p === 'diario' ? 'Volta amanhã' : 'Vença duelos'}</span>
                 {n > 0 && <Dot n={n} />}
               </button>
             );
@@ -117,16 +122,26 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
         </div>
       </main>
 
-      <nav aria-label="Coroa de Cinzas" className="sticky bottom-0 border-t-2 border-[#c99a3f] bg-[#1a1428] pb-[env(safe-area-inset-bottom)] text-[#efe0bd]">
+      <nav aria-label="Dez Mundos" className="sticky bottom-0 border-t-2 border-[#ffc93c] bg-[#1a1448] pb-[env(safe-area-inset-bottom)] text-[#f2f0ff]">
         <div className="mx-auto grid max-w-2xl grid-cols-5">
           {nav.map(([id, label, Icon, n]) => (
-            <button key={id} type="button" onClick={() => open(id)} className="relative flex min-h-15 flex-col items-center justify-center gap-0.5 text-xs font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#ffd778]">
+            <button
+              key={id}
+              type="button"
+              onClick={() => open(id)}
+              className="relative flex min-h-15 flex-col items-center justify-center gap-0.5 text-xs font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-[#ffd778]"
+            >
               <Icon className="size-6" />
               {label}
               {n > 0 && <Dot n={n} />}
             </button>
           ))}
-          <button type="button" aria-label="Manual: como jogar" onClick={() => open('manual')} className="flex min-h-15 flex-col items-center justify-center gap-0.5 bg-[#dca63f] text-xs font-extrabold text-[#1a1424]">
+          <button
+            type="button"
+            aria-label="Manual: como jogar"
+            onClick={() => open('manual')}
+            className="flex min-h-15 flex-col items-center justify-center gap-0.5 bg-[#ffc93c] text-xs font-extrabold text-[#1a1424]"
+          >
             <BookOpen className="size-6" />
             Manual
           </button>
@@ -147,7 +162,9 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
     </div>
   );
 }
-const Dot = ({ n }: { n: number }) => <span className="absolute top-1 right-1 grid size-5.5 place-items-center rounded-full border-2 border-[#1a1424] bg-[#a3222f] text-[11px] font-black text-white">{n > 9 ? '9+' : n}</span>;
+const Dot = ({ n }: { n: number }) => (
+  <span className="absolute top-1 right-1 grid size-5.5 place-items-center rounded-full border-2 border-[#1a1424] bg-[#d42a48] text-[11px] font-black text-white">{n > 9 ? '9+' : n}</span>
+);
 
 function WaitingScreen() {
   const { waiting, cancelWait, run } = usePeleja();
@@ -161,7 +178,7 @@ function WaitingScreen() {
   async function share() {
     const text = 'Aceita um duelo? Entre na minha sala:';
     try {
-      if (navigator.share) await navigator.share({ title: 'Coroa de Cinzas', text, url: link });
+      if (navigator.share) await navigator.share({ title: 'Dez Mundos', text, url: link });
       else {
         await navigator.clipboard.writeText(link);
         toast.success('Link copiado');
@@ -171,11 +188,11 @@ function WaitingScreen() {
     }
   }
   return (
-    <div role="dialog" aria-label="Esperando rival" className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#17112a] p-6 text-center text-white">
+    <div role="dialog" aria-label="Esperando rival" className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#17123c] p-6 text-center text-white">
       <NightScene className="absolute inset-0" />
       <div className="relative w-full max-w-sm space-y-5">
         <div className="flex justify-center">
-          <Portrait id="reiladrao" live className="w-40" />
+          <Portrait id="gato" live className="w-40" />
         </div>
         {waiting.kind === 'queue' && (
           <>
@@ -221,7 +238,11 @@ function ChallengeCard() {
   const { challenge, answer } = usePeleja();
   if (!challenge) return null;
   return (
-    <div role="alertdialog" aria-label={`${challenge.name} desafiou você`} className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-sm rounded-2xl border-4 border-[#1a1424] bg-[#ffd778] p-4 shadow-[0_6px_0_#1a1424] motion-safe:animate-in motion-safe:slide-in-from-top-10">
+    <div
+      role="alertdialog"
+      aria-label={`${challenge.name} desafiou você`}
+      className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-sm rounded-2xl border-4 border-[#1a1424] bg-[#ffd778] p-4 shadow-[0_6px_0_#1a1424] motion-safe:animate-in motion-safe:slide-in-from-top-10"
+    >
       <div className="mb-3 flex items-center gap-3">
         <RankBadge trophies={challenge.trophies} className="size-12" />
         <p className="leading-tight font-bold">
@@ -239,7 +260,7 @@ function ChallengeCard() {
   );
 }
 
-/** Abre o baú carta por carta. */
+/** Abre a cápsula carta por carta. */
 function LootScreen() {
   const { loot, closeLoot } = usePeleja();
   const [shown, setShown] = useState(0);
@@ -254,7 +275,12 @@ function LootScreen() {
     setShown(shown + 1);
   };
   return (
-    <button type="button" aria-label={done ? 'Fechar' : 'Próxima carta'} onClick={next} className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-[radial-gradient(circle,#5b3aa8,#1a1230_70%)] p-6 text-[#efe0bd]">
+    <button
+      type="button"
+      aria-label={done ? 'Fechar' : 'Próxima carta'}
+      onClick={next}
+      className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-[radial-gradient(circle,#5b3aa8,#1a1230_70%)] p-6 text-[#f2f0ff]"
+    >
       {shown === 0 && (
         <span className="flex flex-col items-center gap-5">
           <Chest pack={loot.pack} className="w-52 motion-safe:animate-[peleja-wiggle_.700s_ease-in-out_infinite]" />
@@ -264,9 +290,17 @@ function LootScreen() {
           <span className="font-bold">Toque para abrir</span>
         </span>
       )}
-      {shown > 0 && <span aria-hidden className="absolute size-[150vmax] bg-[repeating-conic-gradient(#ffd77826_0_9deg,transparent_9deg_24deg)] [mask-image:radial-gradient(circle,#000,transparent_45%)] motion-safe:animate-[spin_40s_linear_infinite]" />}
+      {shown > 0 && (
+        <span
+          aria-hidden
+          className="absolute size-[150vmax] bg-[repeating-conic-gradient(#ffd77826_0_9deg,transparent_9deg_24deg)] [mask-image:radial-gradient(circle,#000,transparent_45%)] motion-safe:animate-[spin_40s_linear_infinite]"
+        />
+      )}
       {card && (
-        <span key={shown} className="relative flex w-48 flex-col items-center gap-4 text-lg motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:slide-in-from-bottom-24 motion-safe:spin-in-12 motion-safe:duration-500">
+        <span
+          key={shown}
+          className="relative flex w-48 flex-col items-center gap-4 text-lg motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:slide-in-from-bottom-24 motion-safe:spin-in-12 motion-safe:duration-500"
+        >
           {card.fresh && (
             <Title as="span" className="text-3xl text-[#ffd778]">
               Carta nova!
@@ -303,9 +337,21 @@ function Welcome() {
   const { act, run } = usePeleja();
   const [step, setStep] = useState(0);
   const pages: { art: PelejaCardId[]; title: string; text: string }[] = [
-    { art: ['arquimago', 'princesa'], title: 'O trono está vazio', text: 'Magos, bruxas, ladrões e reis disputam a Coroa de Cinzas. É um duelo ao vivo: derrube mais torres que o rival em 3 minutos.' },
-    { art: ['cavaleiro', 'dragao'], title: 'Arraste cartas para o campo', text: 'Cada carta gasta mana, que enche sozinha embaixo. Solte do seu lado do rio; os personagens andam e lutam por conta própria.' },
-    { art: ['bruxa', 'rei'], title: 'Tome o círculo de runas', text: 'Uma tropa sua sozinha no círculo do meio faz a mana encher mais rápido. O resto está no Manual, no canto da tela.' },
+    {
+      art: ['nilo', 'iris'],
+      title: 'Dez mundos, um portal',
+      text: 'Heróis e vilões de dez mundos se encontram no mesmo campo. É um duelo ao vivo: derrube mais torres que o rival em 3 minutos.',
+    },
+    {
+      art: ['trovao', 'caramelo'],
+      title: 'Arraste cartas para o campo',
+      text: 'Cada carta gasta mana, que enche sozinha embaixo. Solte do seu lado do rio; os personagens andam e lutam por conta própria.',
+    },
+    {
+      art: ['vega', 'mascara'],
+      title: 'Tome o portal',
+      text: 'Uma tropa sua sozinha no portal do meio faz a mana encher mais rápido. O resto está no Manual, no canto da tela.',
+    },
   ];
   const p = pages[step];
   const finish = async (train: boolean) => {
@@ -313,7 +359,7 @@ function Welcome() {
   };
   return (
     <div role="dialog" aria-modal="true" aria-label={p.title} className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#1a1424]/70 p-4">
-      <div className="w-full max-w-sm overflow-hidden rounded-2xl border-4 border-[#1a1424] bg-[#efe0bd] text-center">
+      <div className="w-full max-w-sm overflow-hidden rounded-2xl border-4 border-[#1a1424] bg-[#f2f0ff] text-center">
         <div className="relative flex justify-center gap-2 overflow-hidden pt-4 pb-1">
           <NightScene className="absolute inset-0" />
           {p.art.map((id) => (
@@ -322,7 +368,7 @@ function Welcome() {
         </div>
         <Trim className="h-5" />
         <div className="space-y-3 p-5 pt-2">
-          <Title className="text-2xl text-[#a3222f]">{p.title}</Title>
+          <Title className="text-2xl text-[#d42a48]">{p.title}</Title>
           <p className="min-h-24 text-[15px] leading-relaxed">{p.text}</p>
           {step < pages.length - 1 ? (
             <Btn className="w-full text-base" onClick={() => setStep(step + 1)}>

@@ -12,11 +12,38 @@ export interface Theme {
   air: 'leaf' | 'ash' | 'snow';
   veil: string | null;
 }
-/** O campo muda conforme a patente: vale verde, terras queimadas, inverno. */
+/** O campo muda conforme a patente: ilha verde, forja acesa, noite de neve. */
 export const THEMES: Theme[] = [
-  { grass: '#6f9450', deep: '#33502f', road: '#b59b74', water: '#2f6f96', wave: '#a9dcee', pine: '#2f5a3a', air: 'leaf', veil: null },
-  { grass: '#8d7148', deep: '#3d2c2a', road: '#a98a72', water: '#a8401c', wave: '#ffc15a', pine: '#4a3a34', air: 'ash', veil: 'rgba(120,30,20,.13)' },
-  { grass: '#a9bdd2', deep: '#56698c', road: '#8d93ab', water: '#274d7d', wave: '#d6f0ff', pine: '#3b5f70', air: 'snow', veil: 'rgba(28,32,92,.2)' },
+  {
+    grass: '#74b85c',
+    deep: '#2f7058',
+    road: '#e0c48c',
+    water: '#2f8fd0',
+    wave: '#d0f4ff',
+    pine: '#2f8a62',
+    air: 'leaf',
+    veil: null,
+  },
+  {
+    grass: '#b0785a',
+    deep: '#5a2f48',
+    road: '#d8a884',
+    water: '#d85024',
+    wave: '#ffd06a',
+    pine: '#8a4058',
+    air: 'ash',
+    veil: 'rgba(120,30,20,.13)',
+  },
+  {
+    grass: '#a8b8ea',
+    deep: '#4a4a9c',
+    road: '#8c90cc',
+    water: '#3a3aa0',
+    wave: '#c4d4ff',
+    pine: '#4a6ab8',
+    air: 'snow',
+    veil: 'rgba(60,60,170,.08)',
+  },
 ];
 export const themeFor = (tier: number) => THEMES[tier >= 6 ? 2 : tier >= 3 ? 1 : 0];
 
@@ -50,17 +77,28 @@ export function paintField(theme: Theme, k: number, padX: number, padY: number):
   for (let i = 0; i < 26; i++) {
     const [x, y, r] = [rnd() * w, rnd() * (bankTop - 80), 110 + rnd() * 160];
     c.globalAlpha = 0.16;
-    for (const [px, py] of [[x, y], [w - x, h - y]] as Pt[]) blur(c, px, py, r, i % 2 ? mix(theme.grass, '#ffffff', 0.35) : theme.deep);
+    for (const [px, py] of [
+      [x, y],
+      [w - x, h - y],
+    ] as Pt[])
+      blur(c, px, py, r, i % 2 ? mix(theme.grass, '#ffffff', 0.35) : theme.deep);
   }
   c.globalAlpha = 1;
   roads(b, theme, rnd);
   for (let i = 0; i < 54; i++) {
     const x = rnd() * w;
     const y = 60 + rnd() * (bankTop - 140);
-    for (const [px, py] of [[x, y], [w - x, h - y]] as Pt[]) (i % 6 ? tuft : pebble)(c, px, py, i % 6 ? mix(theme.grass, theme.deep, 0.55) : '#8d90a0', 0.8 + (i % 3) * 0.25);
+    for (const [px, py] of [
+      [x, y],
+      [w - x, h - y],
+    ] as Pt[])
+      (i % 6 ? tuft : pebble)(c, px, py, i % 6 ? mix(theme.grass, theme.deep, 0.55) : '#8d90a0', 0.8 + (i % 3) * 0.25);
   }
   // Pátio de pedra de cada castelo, com a cor do dono.
-  for (const [y, color] of [[240, TEAM[1]], [h - 240, TEAM[0]]] as const) {
+  for (const [y, color] of [
+    [240, TEAM[1]],
+    [h - 240, TEAM[0]],
+  ] as const) {
     c.globalAlpha = 0.16;
     blur(c, w / 2, y, 760, color);
     c.globalAlpha = 1;
@@ -77,7 +115,7 @@ export function paintField(theme: Theme, k: number, padX: number, padY: number):
   // Penumbra nos cantos: o olho vai para o meio.
   const g = c.createRadialGradient(w / 2, h / 2, h * 0.34, w / 2, h / 2, h * 0.72);
   g.addColorStop(0, 'rgba(12,8,28,0)');
-  g.addColorStop(1, 'rgba(12,8,28,.55)');
+  g.addColorStop(1, 'rgba(24,16,70,.42)');
   c.fillStyle = g;
   c.fillRect(-padX, -padY, w + padX * 2, h + padY * 2);
   return image;
@@ -121,7 +159,10 @@ function roads(b: Brush, theme: Theme, rnd: () => number) {
   c.lineCap = 'round';
   const lanes = PELEJA_CROSSINGS.map(([l, r]) => (l + r) / 2);
   const base = (x: number) => (x < 800 ? 350 : x > 1000 ? 1450 : 900);
-  for (const [width, color, alpha] of [[196, theme.deep, 0.35], [168, theme.road, 0.9]] as const) {
+  for (const [width, color, alpha] of [
+    [196, theme.deep, 0.35],
+    [168, theme.road, 0.9],
+  ] as const) {
     c.globalAlpha = alpha;
     c.lineWidth = width;
     c.strokeStyle = color;
@@ -157,9 +198,12 @@ function river(b: Brush, theme: Theme, rnd: () => number) {
   g.addColorStop(1, mix(theme.water, '#ffffff', 0.12));
   c.fillStyle = g;
   c.fillRect(0, bankTop, w, bankBottom - bankTop);
-  for (const [y, dir] of [[bankTop, 1], [bankBottom, -1]] as const) {
+  for (const [y, dir] of [
+    [bankTop, 1],
+    [bankBottom, -1],
+  ] as const) {
     // Barranco de pedra.
-    for (let x = -20; x < w + 40; x += 62) b.blob([[x - 38, y - 14], [x, y - 24 - rnd() * 10], [x + 38, y - 12], [x + 34, y + 16 * dir + 8], [x - 32, y + 16 * dir + 10]], mix('#7b7f92', theme.deep, 0.25 + rnd() * 0.3)); // prettier-ignore
+    for (let x = -20; x < w + 40; x += 62) b.blob([[x - 38, y - 14], [x, y - 24 - rnd() * 10], [x + 38, y - 12], [x + 34, y + 16 * dir + 8], [x - 32, y + 16 * dir + 10]], mix('#a7a0c8', theme.deep, 0.25 + rnd() * 0.3)); // prettier-ignore
   }
 }
 
@@ -171,18 +215,18 @@ function crossings(b: Brush, rnd: () => number) {
   c.fillRect(stone[0] - 6, a, stone[1] - stone[0] + 30, z - a + 26);
   c.fillRect(plank[0] - 6, a, plank[1] - plank[0] + 26, z - a + 22);
   // Ponte de pedra.
-  b.poly([[stone[0], a - 34], [stone[1], a - 34], [stone[1], z + 34], [stone[0], z + 34]], '#9698aa'); // prettier-ignore
+  b.poly([[stone[0], a - 34], [stone[1], a - 34], [stone[1], z + 34], [stone[0], z + 34]], '#b8b2dc'); // prettier-ignore
   b.pen = 3;
   for (let y = a - 26, i = 0; y < z + 20; y += 38, i++)
     for (let x = stone[0] + 8 - (i % 2) * 32; x < stone[1] - 10; x += 66) {
       const l = Math.max(stone[0] + 6, x);
       const r = Math.min(stone[1] - 6, x + 62);
-      if (r - l > 12) b.poly([[l, y], [r, y], [r, y + 34], [l, y + 34]], mix('#a3a5b6', '#4a4862', rnd() * 0.35)); // prettier-ignore
+      if (r - l > 12) b.poly([[l, y], [r, y], [r, y + 34], [l, y + 34]], mix('#c4bfe4', '#5a5490', rnd() * 0.35)); // prettier-ignore
     }
   b.pen = 7;
   for (const x of stone) {
-    b.poly([[x - 15, a - 50], [x + 15, a - 50], [x + 15, z + 50], [x - 15, z + 50]], '#6f7287'); // prettier-ignore
-    for (const y of [a - 50, (a + z) / 2, z + 50]) b.oval(x, y, 24, 22, '#8b8ea3');
+    b.poly([[x - 15, a - 50], [x + 15, a - 50], [x + 15, z + 50], [x - 15, z + 50]], '#7a74ac'); // prettier-ignore
+    for (const y of [a - 50, (a + z) / 2, z + 50]) b.oval(x, y, 24, 22, '#ffd84a');
   }
   // Ponte de tábuas e correntes.
   for (let y = a - 30, i = 0; y < z + 14; y += 40, i++) b.poly([[plank[0] - 4, y + (rnd() - 0.5) * 6], [plank[1] + 4, y + (rnd() - 0.5) * 6], [plank[1] + 4, y + 37], [plank[0] - 4, y + 37]], mix('#8a5a34', '#2b1a1c', rnd() * 0.4)); // prettier-ignore
@@ -192,25 +236,25 @@ function crossings(b: Brush, rnd: () => number) {
   }
 }
 
-/** Círculo de runas no meio do rio: quem domina recebe mana mais rápido. */
+/** Portal no meio do rio: quem domina recebe mana mais rápido. */
 function circle(b: Brush) {
   const { x, y, r } = PELEJA_YARD;
   const [, [l, rr]] = PELEJA_CROSSINGS;
   const { bankTop: a, bankBottom: z } = PELEJA_FIELD;
   b.c.fillStyle = 'rgba(10,8,28,.4)';
   b.c.fillRect(l - 6, a, rr - l + 26, z - a + 26);
-  b.poly([[l, a - 26], [rr, a - 26], [rr, z + 26], [l, z + 26]], '#6d7088'); // prettier-ignore
-  b.oval(x, y, r - 30, r - 72, '#8f92a8');
+  b.poly([[l, a - 26], [rr, a - 26], [rr, z + 26], [l, z + 26]], '#6a62a8'); // prettier-ignore
+  b.oval(x, y, r - 30, r - 72, '#a29ad8');
   b.pen = 4;
   for (let i = 0; i < 16; i++) {
     const t = (i / 16) * Math.PI * 2;
     b.line([[x + Math.cos(t) * 104, y + Math.sin(t) * 78], [x + Math.cos(t) * (r - 34), y + Math.sin(t) * (r - 76)]], 2); // prettier-ignore
   }
-  b.oval(x, y, 104, 78, '#565a74');
-  b.oval(x, y, 82, 60, '#444761');
+  b.oval(x, y, 104, 78, '#40387c');
+  b.oval(x, y, 82, 60, '#2a2260');
   b.pen = 7;
 }
-/** Runas que acendem; o palco desenha por cima, na cor de quem domina. */
+/** Portal aceso; o palco desenha por cima, na cor de quem domina. */
 export function paintRunes(c: Ctx, color: string, spin: number, alpha: number) {
   const { x, y } = PELEJA_YARD;
   c.save();
@@ -231,23 +275,25 @@ export function paintRunes(c: Ctx, color: string, spin: number, alpha: number) {
       c.lineTo(...p(150, 0));
     }
   }
-  for (let i = 0; i <= 5; i++) {
-    const t = ((i * 2) / 5) * Math.PI * 2 - spin - Math.PI / 2;
-    const p: Pt = [x + Math.cos(t) * 66, y + Math.sin(t) * 49];
-    if (i) c.lineTo(...p);
-    else c.moveTo(...p);
-  }
+  // Três braços em espiral, como água girando.
+  for (let arm = 0; arm < 3; arm++)
+    for (let i = 0; i <= 10; i++) {
+      const t = (arm / 3) * Math.PI * 2 - spin + i * 0.26;
+      const p: Pt = [x + Math.cos(t) * (74 - i * 6), y + Math.sin(t) * (55 - i * 4.4)];
+      if (i) c.lineTo(...p);
+      else c.moveTo(...p);
+    }
   c.stroke();
   c.restore();
 }
 
-/** Moldura de muralha em volta do campo. */
+/** Moldura de blocos em volta do campo. */
 function border(b: Brush, w: number, h: number) {
   const { bankTop: a, bankBottom: z } = PELEJA_FIELD;
   b.pen = 4;
   for (const x of [-20, w + 20])
-    for (let y = -30; y < h + 40; y += 62) if (y < a - 60 || y > z + 10) b.poly([[x - 21, y], [x + 21, y], [x + 21, y + 56], [x - 21, y + 56]], (y / 62) % 2 < 1 ? '#7a7d92' : '#686b80'); // prettier-ignore
-  for (const y of [-22, h + 22]) for (let x = -30; x < w + 40; x += 74) b.poly([[x, y - 21], [x + 68, y - 21], [x + 68, y + 21], [x, y + 21]], (x / 74) % 2 < 1 ? '#7a7d92' : '#686b80'); // prettier-ignore
+    for (let y = -30; y < h + 40; y += 62) if (y < a - 60 || y > z + 10) b.poly([[x - 21, y], [x + 21, y], [x + 21, y + 56], [x - 21, y + 56]], (y / 62) % 2 < 1 ? '#8f88c4' : '#7a72b4'); // prettier-ignore
+  for (const y of [-22, h + 22]) for (let x = -30; x < w + 40; x += 74) b.poly([[x, y - 21], [x + 68, y - 21], [x + 68, y + 21], [x, y + 21]], (x / 74) % 2 < 1 ? '#8f88c4' : '#7a72b4'); // prettier-ignore
   b.pen = 7;
   b.c.lineWidth = 8;
   b.c.strokeStyle = INK;
@@ -257,7 +303,7 @@ function border(b: Brush, w: number, h: number) {
   b.c.globalAlpha = 1;
 }
 
-/** Fora do campo: floresta de pinheiros, tendas de acampamento e ruínas. */
+/** Fora do campo: árvores redondas, tendas de feira e cristais. */
 function outside(b: Brush, theme: Theme, w: number, h: number, padX: number, padY: number, rnd: () => number) {
   const { c } = b;
   const snow = theme.air === 'snow';
@@ -268,22 +314,41 @@ function outside(b: Brush, theme: Theme, w: number, h: number, padX: number, pad
     run();
     c.restore();
   };
-  const pine = () => {
-    b.line([[0, 0], [0, -40]], 16, C.wood); // prettier-ignore
-    for (const [y, r] of [[-26, 66], [-76, 52], [-122, 38]] as Pt[]) {
-      b.poly([[-r, y], [0, y - 78], [r, y], [r * 0.4, y - 8], [0, y + 4], [-r * 0.4, y - 8]], theme.pine); // prettier-ignore
-      if (snow) b.flat(() => b.poly([[-r * 0.44, y - 42], [0, y - 76], [r * 0.44, y - 42], [0, y - 50]], '#eef6ff')); // prettier-ignore
-    }
+  const tree = () => {
+    b.line([[0, 0], [0, -56]], 20, C.wood); // prettier-ignore
+    for (const [x, y, r] of [
+      [-34, -78, 40],
+      [34, -82, 42],
+      [0, -122, 48],
+    ])
+      b.oval(x, y, r, r * 0.92, theme.pine);
+    b.flat(() => {
+      b.oval(0, -84, 46, 34, theme.pine);
+      for (const [x, y, r] of [[-40, -92, 14], [24, -104, 13], [-10, -142, 18]]) b.oval(x, y, r, r * 0.7, snow ? '#ffffff' : mix(theme.pine, '#ffffff', 0.3)); // prettier-ignore
+    });
   };
   const tent = (cloth: string) => {
-    b.poly([[-84, 0], [0, -128], [84, 0]], cloth); // prettier-ignore
-    b.poly([[-24, 0], [0, -70], [24, 0]], INK); // prettier-ignore
-    b.line([[0, -124], [0, -162]], 6, C.wood); // prettier-ignore
-    b.poly([[0, -162], [40, -150], [0, -138]], C.gold); // prettier-ignore
+    b.poly([[-74, 0], [-66, -62], [66, -62], [74, 0]], '#fff6e6'); // prettier-ignore
+    b.poly([[-24, 0], [-14, -58], [14, -58], [24, 0]], INK); // prettier-ignore
+    b.blob([[-88, -58], [0, -142], [88, -58], [44, -50], [0, -58], [-44, -50]], cloth); // prettier-ignore
+    b.line([[0, -136], [0, -172]], 6, C.wood); // prettier-ignore
+    b.poly([[0, -172], [38, -160], [0, -148]], C.gold); // prettier-ignore
   };
-  const ruin = () => {
-    b.poly([[-60, 0], [-60, -110], [-40, -96], [-28, -122], [-10, -70], [14, -84], [30, -40], [60, -34], [60, 0]], '#75788d'); // prettier-ignore
-    b.blob([[-38, 0], [-38, -42], [-24, -58], [-10, -42], [-10, 0]], INK); // prettier-ignore
+  const crystal = () => {
+    const hue = mix(theme.wave, '#a06aff', 0.35);
+    for (const [x, s, t] of [
+      [-32, 0.6, -0.35],
+      [34, 0.7, 0.3],
+      [0, 1, 0],
+    ]) {
+      c.save();
+      c.translate(x, 0);
+      c.rotate(t);
+      c.scale(s, s);
+      b.poly([[-26, 0], [-30, -84], [0, -132], [30, -84], [26, 0]], hue); // prettier-ignore
+      b.flat(() => b.poly([[-20, -6], [-22, -80], [0, -118], [-4, -10]], '#ffffff88')); // prettier-ignore
+      c.restore();
+    }
   };
   const { bankTop, bankBottom } = PELEJA_FIELD;
   for (const x of [-padX, w]) {
@@ -305,7 +370,7 @@ function outside(b: Brush, theme: Theme, w: number, h: number, padX: number, pad
     const pick = rnd();
     i++;
     if (pick < 0.08) at(x, y, 0.9, () => tent([TEAM[0], TEAM[1], '#c9b48a'][i % 3]));
-    else if (pick < 0.14) at(x, y, 0.9, ruin);
-    else at(x, y, 0.75 + rnd() * 0.5, pine);
+    else if (pick < 0.14) at(x, y, 0.9, crystal);
+    else at(x, y, 0.75 + rnd() * 0.5, tree);
   }
 }
