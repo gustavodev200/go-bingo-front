@@ -34,4 +34,13 @@ describe('AppDock', () => {
     render(<AppDock />);
     expect(screen.getByRole('navigation', { name: 'Navegação' })).toBeInTheDocument();
   });
+
+  it('shows on the Arena Brawl hub and hides inside rooms', () => {
+    pathname = '/arena-brawl';
+    const { rerender } = render(<AppDock />);
+    expect(screen.getByRole('navigation', { name: 'Navegação' })).toBeInTheDocument();
+    pathname = '/arena-brawl/AB7K2';
+    rerender(<AppDock />);
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
 });

@@ -121,6 +121,13 @@ describe('GamesHub', () => {
     expect(card).toHaveAttribute('href', '/infiltrado');
     expect(within(card).getByText('4 a 15 jogadores')).toBeInTheDocument();
   });
+
+  it('lists the Arena Brawl leading to its hub', () => {
+    render(<GamesHub />);
+    const card = screen.getByRole('link', { name: 'Jogar Arena Brawl' });
+    expect(card).toHaveAttribute('href', '/arena-brawl');
+    expect(within(card).getByText('Solo · 2x2 · 3x3')).toBeInTheDocument();
+  });
 });
 
 describe('GameCard', () => {
