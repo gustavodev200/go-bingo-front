@@ -96,4 +96,14 @@ describe('ArenaInputController', () => {
     expect(sample.fire).toBe(false);
     expect(controller.aimPreview.active).toBe(false);
   });
+
+  it('fires a click that starts and ends between two samples, only once', () => {
+    const controller = new ArenaInputController();
+    const detach = controller.attachDesktop(window);
+    window.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+    expect(controller.sample(1, 1).fire).toBe(true);
+    expect(controller.sample(2, 1).fire).toBe(false);
+    detach();
+  });
 });

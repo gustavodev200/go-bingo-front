@@ -33,7 +33,7 @@ import type { ArenaBrawlActions } from './connection';
 const MODE_TABS: { id: BrawlMode; label: string }[] = [
   { id: 'solo_showdown', label: 'Solo' },
   { id: 'knockout', label: 'Nocaute' },
-  { id: 'brawl_ball', label: 'Fute-Brawl' },
+  { id: 'brawl_ball', label: 'Futebol' },
 ];
 
 const SOLO_SLOTS = [2, 3, 4, 5, 6] as const;

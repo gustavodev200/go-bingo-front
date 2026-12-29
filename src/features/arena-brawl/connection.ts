@@ -34,16 +34,44 @@ const ACK_TIMEOUT_MS = 5_000;
 const CONNECT_TIMEOUT_MS = 8_000;
 
 let shared: Socket | null = null;
+/** Última sala que o servidor disse ser a minha, mesmo sem nenhuma tela de sala aberta. */
+let seat: BrawlRoomState | null = null;
+/** `match_start` da partida em curso em `seat`: o servidor só o manda ao conectar e ao começar. */
+let seatMatch: BrawlMatchStart | null = null;
+
+/**
+ * A fila pública pode começar a partida enquanto a tela troca do hub para a sala, quando nenhum
+ * componente está ouvindo. O que chegar nesse intervalo fica no store e a sala o encontra ao montar.
+ */
+function keepStoreInSync(socket: Socket): void {
+  socket.on(BrawlServerEvents.ROOM_STATE, (room: BrawlRoomState) => {
+    if (seat?.code !== room.code || room.phase === 'lobby') seatMatch = null;
+    seat = room;
+    const store = useArenaBrawlStore.getState();
+    if (store.room?.code === room.code) store.applyRoomState(room);
+  });
+  socket.on(BrawlServerEvents.MATCH_START, (ms: BrawlMatchStart) => {
+    seatMatch = ms;
+    const store = useArenaBrawlStore.getState();
+    if (store.room) store.applyMatchStart(ms);
+  });
+}
 
 /** Socket singleton para todo o Arena Brawl (hub -> lobby -> arena). */
 export function arenaBrawlSocket(): Socket {
-  shared ??= createSocket(BRAWL_NAMESPACE);
+  if (!shared) {
+    shared = createSocket(BRAWL_NAMESPACE);
+    keepStoreInSync(shared);
+  }
   return shared;
 }
 
 /** Utilitário para testes resetarem o socket singleton. */
 export function resetArenaBrawlSocket(next: Socket | null = null): void {
   shared = next;
+  seat = null;
+  seatMatch = null;
+  if (next) keepStoreInSync(next);
 }
 
 export async function emitBrawl<R>(
@@ -116,7 +144,7 @@ async function enterWithBuffer(
       store.applyJoined({
         room: latestRoom,
         mySlot: res.data.mySlot,
-        matchStart: earlyMatchStart,
+        matchStart: earlyMatchStart ?? (seat?.code === latestRoom.code ? seatMatch : null),
       });
     }
     return res;
@@ -126,8 +154,26 @@ async function enterWithBuffer(
   }
 }
 
+/**
+ * Entrada pelo hub. Quem voltou ao menu sem sair ainda tem lugar na sala antiga e o servidor recusa
+ * outra: com a partida rolando, volta para ela; senão, sai e tenta de novo.
+ */
+async function enterFromHub(event: string, payload: object): Promise<Ack<BrawlJoined>> {
+  const res = await enterWithBuffer(event, payload);
+  if (res.ok || res.error.code !== 'INVALID_STATE' || !seat) return res;
+  if (seat.phase === 'playing') {
+    toast.info('Você ainda está nesta partida');
+    return enterWithBuffer(BrawlClientEvents.JOIN_ROOM, {
+      roomCode: seat.code,
+      heroId: useArenaBrawlStore.getState().selectedHero,
+    });
+  }
+  await emitBrawl<null>(arenaBrawlSocket(), BrawlClientEvents.LEAVE_ROOM);
+  return enterWithBuffer(event, payload);
+}
+
 export function createArenaRoom(payload: BrawlCreatePayload): Promise<Ack<BrawlJoined>> {
-  return enterWithBuffer(BrawlClientEvents.CREATE_ROOM, payload);
+  return enterFromHub(BrawlClientEvents.CREATE_ROOM, payload);
 }
 
 export function joinPublicArena(
@@ -135,14 +181,14 @@ export function joinPublicArena(
   teamSize: BrawlTeamSize,
   heroId: BrawlHeroId,
 ): Promise<Ack<BrawlJoined>> {
-  return enterWithBuffer(BrawlClientEvents.JOIN_ROOM, { mode, teamSize, heroId });
+  return enterFromHub(BrawlClientEvents.JOIN_ROOM, { mode, teamSize, heroId });
 }
 
 export function joinArenaByCode(
   roomCode: string,
   heroId: BrawlHeroId,
 ): Promise<Ack<BrawlJoined>> {
-  return enterWithBuffer(BrawlClientEvents.JOIN_ROOM, { roomCode, heroId });
+  return enterFromHub(BrawlClientEvents.JOIN_ROOM, { roomCode, heroId });
 }
 
 const EXIT_BY_CODE: Partial<Record<ErrorCode, ArenaExit['reason']>> = {

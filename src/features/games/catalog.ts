@@ -165,7 +165,7 @@ export const GAMES: readonly Game[] = [
   {
     id: 'arena-brawl',
     name: 'Arena Brawl',
-    description: 'Batalha 3D rápida em tempo real: Combate Solo, Nocaute e Fute-Brawl com 4 heróis originais e salas privadas.',
+    description: 'Batalha 3D rápida em tempo real: Combate Solo, Nocaute e Futebol com 4 heróis originais e salas privadas.',
     href: '/arena-brawl',
     status: 'available',
     tags: ['Solo · 2x2 · 3x3', 'Salas privadas', 'CPU', 'Tempo real'],

@@ -59,8 +59,8 @@ const MODE_OPTIONS: {
   },
   {
     id: 'brawl_ball',
-    label: 'Fute-Brawl',
-    shortLabel: 'Fute-Brawl',
+    label: 'Futebol',
+    shortLabel: 'Futebol',
     description: 'Faça 2 gols ou vença no placar antes do apito final.',
     Icon: Users,
   },

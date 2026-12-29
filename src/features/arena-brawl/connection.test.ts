@@ -22,7 +22,7 @@ const socket = new FakeSocket();
 const toastError = vi.fn();
 
 vi.mock('@/lib/socket', () => ({ createSocket: () => socket.asSocket() }));
-vi.mock('sonner', () => ({ toast: { error: (msg: string) => toastError(msg) } }));
+vi.mock('sonner', () => ({ toast: { error: (msg: string) => toastError(msg), info: vi.fn() } }));
 
 function makeRoom(overrides: Partial<BrawlRoomState> = {}): BrawlRoomState {
   return {
@@ -103,7 +103,21 @@ function makeMatchStart(): BrawlMatchStart {
 }
 
 describe('ArenaBrawl connection', () => {
+  it('shows the running match again when coming back to it from the hub', async () => {
+    const room = makeRoom({ phase: 'playing' });
+    const ms = makeMatchStart();
+    // O servidor manda os dois ao conectar; a primeira tentativa é recusada, a segunda volta à sala.
+    socket.fire(BrawlServerEvents.ROOM_STATE, room);
+    socket.fire(BrawlServerEvents.MATCH_START, ms);
+    vi.spyOn(socket, 'emitWithAck')
+      .mockResolvedValueOnce({ ok: false, error: { code: 'INVALID_STATE', message: 'x' } })
+      .mockResolvedValueOnce({ ok: true, data: { room, mySlot: 0 } });
+    expect((await joinPublicArena('brawl_ball', 2, 'titan')).ok).toBe(true);
+    expect(useArenaBrawlStore.getState().matchStart).toBe(ms);
+  });
+
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     socket.removeAllListeners();
     socket.acks.clear();
@@ -228,5 +242,43 @@ describe('ArenaBrawl connection', () => {
       socket.fire('connect_error', new Error('UNAUTHENTICATED'));
     });
     expect(useArenaBrawlStore.getState().exit?.reason).toBe('error');
+  });
+
+  it('keeps a match that starts while the screen changes from the hub to the room', async () => {
+    socket.connected = true;
+    const room = makeRoom({ visibility: 'public' });
+    socket.acks.set(BrawlClientEvents.JOIN_ROOM, { ok: true, data: { room, mySlot: 0 } });
+    await joinPublicArena('knockout', 2, 'titan');
+
+    // Ninguém montou a sala ainda.
+    const ms = makeMatchStart();
+    socket.fire(BrawlServerEvents.MATCH_START, ms);
+    socket.fire(BrawlServerEvents.ROOM_STATE, { ...room, version: 2, phase: 'playing' });
+
+    const bus = new ArenaBrawlBus();
+    renderHook(() => useArenaBrawlRoom('AB7K2', bus));
+    expect(useArenaBrawlStore.getState().room?.phase).toBe('playing');
+    expect(bus.matchStart).toBe(ms);
+  });
+
+  it.each([
+    ['playing', [BrawlClientEvents.JOIN_ROOM, BrawlClientEvents.JOIN_ROOM]],
+    [
+      'match_end',
+      [BrawlClientEvents.JOIN_ROOM, BrawlClientEvents.LEAVE_ROOM, BrawlClientEvents.JOIN_ROOM],
+    ],
+  ] as const)('frees or resumes the old seat (%s) when playing from the hub', async (phase, calls) => {
+    socket.connected = true;
+    socket.fire(BrawlServerEvents.ROOM_STATE, makeRoom({ code: 'ZZ234', phase }));
+    socket.acks.set(BrawlClientEvents.JOIN_ROOM, {
+      ok: false,
+      error: { code: 'INVALID_STATE', message: 'Você já está em outra sala' },
+    });
+    socket.acks.set(BrawlClientEvents.LEAVE_ROOM, { ok: true, data: null });
+    await joinPublicArena('knockout', 2, 'titan');
+    expect(socket.emitted.map((e) => e.event)).toEqual(calls);
+    expect(socket.emitted.at(-1)!.payload).toMatchObject(
+      phase === 'playing' ? { roomCode: 'ZZ234' } : { mode: 'knockout' },
+    );
   });
 });

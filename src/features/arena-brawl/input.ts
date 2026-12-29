@@ -63,6 +63,8 @@ export class ArenaInputController {
 
   private keys = new Set<string>();
   private queuedDesktopSuper = false;
+  /** Clique que começou e terminou entre dois comandos também atira. */
+  private queuedDesktopFire = false;
   private touchMoveX = 0;
   private touchMoveZ = 0;
   private queuedTouchActions: QueuedTouchAction[] = [];
@@ -207,6 +209,7 @@ export class ArenaInputController {
       this.clientY = e.clientY;
       if (e.button === 0) {
         this.leftDown = true;
+        this.queuedDesktopFire = true;
       } else if (e.button === 2) {
         this.queuedDesktopSuper = true;
       }
@@ -284,7 +287,8 @@ export class ArenaInputController {
       };
     }
 
-    const fire = this.leftDown;
+    const fire = this.leftDown || this.queuedDesktopFire;
+    this.queuedDesktopFire = false;
     const useSuper = this.queuedDesktopSuper;
     this.queuedDesktopSuper = false;
 
@@ -319,6 +323,7 @@ export class ArenaInputController {
   reset(): void {
     this.keys.clear();
     this.leftDown = false;
+    this.queuedDesktopFire = false;
     this.queuedDesktopSuper = false;
     this.touchMoveX = 0;
     this.touchMoveZ = 0;
