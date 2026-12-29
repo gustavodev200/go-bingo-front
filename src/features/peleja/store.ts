@@ -1,6 +1,6 @@
 import { toast } from 'sonner';
 import { create } from 'zustand';
-import type { PelejaChallenge, PelejaEnd, PelejaInput, PelejaLive, PelejaLoot, PelejaMe, PelejaOp, PelejaOutput, PelejaPack } from '@/contracts';
+import type { PelejaChallenge, PelejaEnd, PelejaInput, PelejaLive, PelejaLoot, PelejaMe, PelejaOp, PelejaOutput, PelejaPack, PelejaParty } from '@/contracts';
 import { sfx } from './audio';
 import { call } from './connection';
 import { duel } from './duel';
@@ -8,7 +8,7 @@ import { duel } from './duel';
 export type Panel = 'deck' | 'shop' | 'ranking' | 'friends' | 'manual' | 'settings' | 'history';
 type MeOp = { [K in PelejaOp]: PelejaOutput<K> extends PelejaMe ? K : never }[PelejaOp];
 /** Esperando rival: fila ranqueada, sala por código ou resposta de um amigo. */
-export type Waiting = { kind: 'queue'; since: number } | { kind: 'room'; code: string } | { kind: 'challenge'; name: string } | null;
+export type Waiting = { kind: 'queue' | 'duo'; since: number } | { kind: 'room'; code: string } | { kind: 'challenge'; name: string } | null;
 
 interface PelejaStore {
   link: 'connecting' | 'online' | 'offline' | 'denied';
@@ -17,6 +17,8 @@ interface PelejaStore {
   end: PelejaEnd | null;
   panel: Panel | null;
   waiting: Waiting;
+  /** Equipe das duplas em que estou. */
+  party: PelejaParty | null;
   challenge: PelejaChallenge | null;
   loot: { pack: PelejaPack; loot: PelejaLoot } | null;
   /** Muda quando a lista de amigos precisa recarregar. */
@@ -39,6 +41,7 @@ interface PelejaStore {
   challenged(c: PelejaChallenge): void;
   answer(accept: boolean): Promise<void>;
   roomNews(r: { refused?: boolean; failed?: boolean }): void;
+  partyNews(party: PelejaParty | null): void;
   friendsChanged(): void;
   reset(): void;
 }
@@ -50,6 +53,7 @@ const initial = {
   end: null,
   panel: null,
   waiting: null,
+  party: null,
   challenge: null,
   loot: null,
   friendsTick: 0,
@@ -66,9 +70,9 @@ export const usePeleja = create<PelejaStore>((set, get) => ({
   async hello() {
     const res = await call('hello', {});
     if (!res.ok) return;
-    const { me, live, queued, room } = res.data;
+    const { me, live, queued, room, party } = res.data;
     const before = get().live;
-    set({ me });
+    set({ me, party });
     if (live) {
       if (before?.id === live.id) duel.resync(live);
       else get().enter(live);
@@ -81,6 +85,8 @@ export const usePeleja = create<PelejaStore>((set, get) => ({
     }
     const w = get().waiting;
     if (w && !queued && !room) set({ waiting: null });
+    // Voltou de uma queda no meio da busca em dupla.
+    if (!w && queued === 'duo' && !party) set({ waiting: { kind: 'duo', since: Date.now() } });
   },
   async act(op, data) {
     if (get().busy) return false;
@@ -139,6 +145,12 @@ export const usePeleja = create<PelejaStore>((set, get) => ({
   roomNews(r) {
     set({ waiting: null });
     toast(r.refused ? 'Seu amigo não pode jogar agora' : 'Não deu para abrir a peleja. Tente de novo');
+  },
+  partyNews(party) {
+    const before = get().party;
+    if (before && !party) toast('A equipe foi desfeita');
+    if (before && party && party.members.length > before.members.length) sfx('yard');
+    set({ party, ...(party && !before ? { panel: null, waiting: null } : {}) });
   },
   friendsChanged() {
     set((s) => ({ friendsTick: s.friendsTick + 1 }));

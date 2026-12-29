@@ -123,8 +123,8 @@ export const GAMES: readonly Game[] = [
   },
   {
     id: 'peleja',
-    name: 'Dez Mundos',
-    description: 'Duelo de cartas ao vivo em estilo anime: junte heróis e vilões de dez mundos, derrube o castelo rival e suba de patente.',
+    name: 'Capas em Duelo',
+    description: 'Duelo de cartas ao vivo com super-heróis originais: jogue 1x1 ou 2x2 em dupla, derrube a base rival e suba de patente.',
     href: '/peleja',
     status: 'available',
     tags: ['1 contra 1', 'Cartas', 'Patentes', 'CPU'],

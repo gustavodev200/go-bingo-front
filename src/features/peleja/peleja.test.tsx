@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
-const DECK: PelejaCardId[] = ['faiscas', 'ponteiros', 'goteiras', 'cuco', 'bolinho', 'confete', 'nilo', 'torreta'];
+const DECK: PelejaCardId[] = ['recrutas', 'vigias', 'respingos', 'corujas', 'ariete', 'fumaca', 'arrancada', 'torreta'];
 const me = (over: Partial<PelejaMe> = {}): PelejaMe =>
   ({
     now: Date.now(),
@@ -22,6 +22,7 @@ const me = (over: Partial<PelejaMe> = {}): PelejaMe =>
     coins: 100,
     trophies: 0,
     best: 0,
+    xp: 0,
     wins: 0,
     losses: 0,
     draws: 0,
@@ -30,7 +31,7 @@ const me = (over: Partial<PelejaMe> = {}): PelejaMe =>
     offers: [],
     requests: 0,
     state: {
-      cards: Object.fromEntries([...DECK, 'forcudo'].map((c) => [c, { l: 1, n: 0 }])),
+      cards: Object.fromEntries([...DECK, 'guindaste'].map((c) => [c, { l: 1, n: 0 }])),
       decks: [DECK, DECK, DECK],
       deck: 0,
       packs: { feira: 1, diario: 0, patente: 0 },
@@ -42,16 +43,18 @@ const me = (over: Partial<PelejaMe> = {}): PelejaMe =>
 const live = (over: Partial<PelejaLive> = {}): PelejaLive => ({
   id: 'm1',
   mode: 'friend',
+  duo: false,
   side: 0,
+  seat: 0,
   players: [
-    { userId: 'u1', name: 'Ana', trophies: 0, towers: 5 },
-    { userId: 'u2', name: 'Bia', trophies: 0, towers: 5 },
+    { userId: 'u1', name: 'Ana', trophies: 0, towers: 5, level: 1 },
+    { userId: 'u2', name: 'Bia', trophies: 0, towers: 5, level: 1 },
   ],
   tick: 0,
   log: [],
   hand: {
-    cards: ['faiscas', 'ponteiros', 'goteiras', 'cuco'],
-    next: 'bolinho',
+    cards: ['recrutas', 'vigias', 'respingos', 'corujas'],
+    next: 'ariete',
   },
   ...over,
 });
@@ -65,7 +68,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   fake.acks.set(PelejaEvents.CALL, {
     ok: true,
-    data: { me: me(), live: null, queued: false, room: null },
+    data: { me: me(), live: null, queued: null, room: null, party: null },
   });
 });
 afterEach(() => {
@@ -81,14 +84,14 @@ async function start() {
 }
 const ops = () => fake.emitted.map((e) => (e.payload as { op: string }).op);
 
-describe('Dez Mundos', () => {
+describe('Capas em Duelo', () => {
   it('shows the home with rank, packs, the ways to play and the manual', async () => {
     await start();
     expect(screen.getByText('Novato III')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Duelar/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cápsula de Batalha/ })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: /Manual/ }));
-    expect(screen.getByRole('dialog', { name: 'Manual' })).toHaveTextContent('duelo de cartas ao vivo');
+    expect(screen.getByRole('dialog', { name: 'Manual' })).toHaveTextContent('jogo de cartas ao vivo');
   });
 
   it('explains every card in the manual', () => {
@@ -139,7 +142,7 @@ describe('Dez Mundos', () => {
     act(() => fake.fire(PelejaEvents.MATCH, live()));
     expect(
       screen.getByRole('button', {
-        name: `${PELEJA_CARDS.ponteiros.name}, mana ${PELEJA_CARDS.ponteiros.cost}`,
+        name: `${PELEJA_CARDS.vigias.name}, mana ${PELEJA_CARDS.vigias.cost}`,
       }),
     ).toBeInTheDocument();
     const end: PelejaEnd = {
@@ -148,16 +151,66 @@ describe('Dez Mundos', () => {
       side: 0,
       verdict: { winner: 0, crowns: [3, 0], tick: 10 } as PelejaEnd['verdict'],
       gaveUp: false,
-      rival: live().players[1],
+      duo: false,
+      rivals: [live().players[1]],
+      mate: null,
       trophies: 0,
-      coins: 0,
+      coins: 30,
+      xp: 60,
+      xpTotal: 110,
+      leveled: 2,
       pack: null,
       promoted: null,
     };
     act(() => fake.fire(PelejaEvents.END, end));
     expect(screen.getByRole('dialog', { name: 'Resultado' })).toHaveTextContent('Vitória!');
+    expect(screen.getByRole('dialog', { name: 'Resultado' })).toHaveTextContent('+30');
+    expect(screen.getByRole('dialog', { name: 'Resultado' })).toHaveTextContent('Nível 2!');
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(screen.getByRole('button', { name: /Duelar/ })).toBeInTheDocument();
+  });
+});
+
+describe('duplas', () => {
+  const four = (): Partial<PelejaLive> => ({
+    duo: true,
+    seat: 1,
+    side: 1,
+    players: ['Ana', 'Bia', 'Caio', 'Duda'].map((name, i) => ({ userId: `u${i}`, name, trophies: 0, towers: 5, level: 1 })),
+  });
+
+  it('shows the four players and the mana of the mate', async () => {
+    await start();
+    act(() => fake.fire(PelejaEvents.MATCH, live(four())));
+    for (const name of ['Ana', 'Bia', 'Caio', 'Duda']) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    act(() => duel.advance());
+    expect(screen.getByLabelText(/^Mana de Duda/)).toBeInTheDocument();
+    // Fala e queda chegam pelo lugar, não pelo lado.
+    act(() => fake.fire(PelejaEvents.LINK, { seat: 3, online: false }));
+    expect(useDuel.getState().away).toEqual([3]);
+    act(() => fake.fire(PelejaEvents.QUIT, { seat: 3 }));
+    expect(useDuel.getState().quitting).toBe(3);
+  });
+
+  it('creates a party from the friends panel', async () => {
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: /Com amigos/ }));
+    fake.acks.set(PelejaEvents.CALL, { ok: true, data: { code: 'ABC23', host: 'u1', searching: false, members: [{ userId: 'u1', name: 'Ana', trophies: 0, level: 1 }] } });
+    fireEvent.click(screen.getByRole('button', { name: /Equipe 2x2/ }));
+    await flush();
+    expect(usePeleja.getState().party?.code).toBe('ABC23');
+    expect(usePeleja.getState().panel).toBeNull();
+  });
+
+  it('opens the party, and only the host may start', async () => {
+    await start();
+    const party = { code: 'ABC23', host: 'u1', searching: false, members: [{ userId: 'u1', name: 'Ana', trophies: 0, level: 1 }] };
+    act(() => fake.fire(PelejaEvents.PARTY, party));
+    expect(screen.getByRole('button', { name: /Buscar parceiro/ })).toBeInTheDocument();
+    act(() => fake.fire(PelejaEvents.PARTY, { ...party, host: 'u2', members: [...party.members, { userId: 'u2', name: 'Bia', trophies: 0, level: 3 }] }));
+    expect(screen.getByText('Esperando o anfitrião começar…')).toBeInTheDocument();
+    act(() => fake.fire(PelejaEvents.PARTY, null));
+    expect(screen.queryByRole('dialog', { name: 'Equipe' })).not.toBeInTheDocument();
   });
 });
 
@@ -178,7 +231,7 @@ describe('partida no aparelho', () => {
   const move = {
     t: 30,
     side: 1 as const,
-    card: 'faiscas' as const,
+    card: 'recrutas' as const,
     level: 5,
     x: 400,
     y: 900,
@@ -215,11 +268,11 @@ describe('partida no aparelho', () => {
     duel.start(live());
     at(5);
     duel.advance();
-    expect(duel.play('faiscas', 400, 300)).toBe(false);
+    expect(duel.play('recrutas', 400, 300)).toBe(false);
     expect(useDuel.getState().note).toBe('Aí não dá!');
-    expect(duel.play('faiscas', 400, 2000)).toBe(true);
+    expect(duel.play('recrutas', 400, 2000)).toBe(true);
     // A mana da primeira já ficou reservada.
-    expect(duel.play('ponteiros', 400, 2000)).toBe(false);
+    expect(duel.play('vigias', 400, 2000)).toBe(false);
     expect(useDuel.getState().note).toBe('Falta mana!');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Swords, UserPlus, X } from 'lucide-react';
+import { Check, Copy, Swords, UserPlus, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -28,9 +28,10 @@ import {
 } from '@/contracts';
 import { cn } from '@/lib/utils';
 import { audioPrefs, setAudioPref, sfx } from './audio';
+import { call } from './connection';
 import { usePeleja } from './store';
 import { isLite } from './stage';
-import { Btn, CardFace, Coin, CostTag, Cup, Note, Portrait, RankBadge, rankLabel, RarityName, RARITY_BG, Row, Sheet, Title, Tabs, useQuery } from './ui';
+import { Btn, CardFace, Coin, CostTag, Cup, LevelTag, Note, Portrait, RankBadge, rankLabel, RarityName, RARITY_BG, Row, Sheet, Title, Tabs, useQuery } from './ui';
 
 /** Patente que libera a carta: a própria dela ou a da raridade. */
 const tierOf = (id: PelejaCardId) => Math.max(PELEJA_CARDS[id].unlock ?? 0, PELEJA_ODDS[PELEJA_CARDS[id].rarity].tier);
@@ -105,7 +106,7 @@ export function DeckPanel({ me }: { me: PelejaMe }) {
           {sort === 'cost' ? 'Por mana' : 'Por raridade'}
         </button>
       </div>
-      <div role="group" aria-label="Filtrar por mundo" className="-mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 pb-2">
+      <div role="group" aria-label="Filtrar por equipe" className="-mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 pb-2">
         {([['todos', 'Todos'], ...Object.entries(PELEJA_WORLDS)] as [PelejaWorld | 'todos', string][]).map(([id, name]) => (
           <button
             key={id}
@@ -393,11 +394,22 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
     setTag('');
     toast.success('Pedido enviado');
   }
+  /** O mesmo campo serve para sala e equipe: tenta uma, depois a outra. */
+  async function enter() {
+    const first = await call('room_join', { code });
+    if (!first.ok) await run('party_join', { code });
+  }
   async function room() {
     const made = await run('room_create', {});
     if (!made) return;
     open(null);
     wait({ kind: 'room', code: made.code });
+  }
+  async function team(f?: PelejaFriend) {
+    const made = await run('party_create', {});
+    if (!made) return;
+    usePeleja.getState().partyNews(made);
+    if (f && (await run('party_invite', { userId: f.userId })) !== undefined) toast.success(`Convite enviado para ${f.name}`);
   }
   async function challenge(f: PelejaFriend) {
     if ((await run('challenge', { userId: f.userId })) === undefined) return;
@@ -410,21 +422,26 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
     <Sheet title="Amigos" onClose={close}>
       <section className="rounded-xl border-[3px] border-[#1a1424] bg-[#2f62d0] p-3 text-white">
         <Title as="h3" className="text-lg">
-          Jogar com alguém agora
+          Jogar com amigos agora
         </Title>
-        <p className="mt-1 mb-3 text-sm">Crie uma sala e mande o link, ou entre com o código que recebeu.</p>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <Btn tone="gold" onClick={() => void room()} className="shrink-0">
-            <Swords className="size-5" /> Criar sala
-          </Btn>
+        <p className="mt-1 mb-3 text-sm">Um contra um ou em dupla: crie, mande o link e jogue. Recebeu um código? Digite abaixo.</p>
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Btn tone="gold" onClick={() => void room()} className="px-2">
+              <Swords className="size-5" /> Sala 1x1
+            </Btn>
+            <Btn tone="green" onClick={() => void team()} className="px-2">
+              <Users className="size-5" /> Equipe 2x2
+            </Btn>
+          </div>
           <form
             className="flex flex-1 gap-2 text-[#1a1424]"
             onSubmit={(e) => {
               e.preventDefault();
-              void run('room_join', { code });
+              void enter();
             }}
           >
-            <input aria-label="Código da sala" value={code} onChange={(e) => setCode(e.target.value)} maxLength={5} placeholder="Código da sala" autoComplete="off" className={field} />
+            <input aria-label="Código da sala ou equipe" value={code} onChange={(e) => setCode(e.target.value)} maxLength={5} placeholder="Código" autoComplete="off" className={field} />
             <Btn type="submit" tone="paper" disabled={code.trim().length !== 5}>
               Entrar
             </Btn>
@@ -462,16 +479,24 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
           <Row key={f.userId}>
             <RankBadge trophies={f.trophies} className="size-10" />
             <span className="min-w-0 flex-1">
-              <b className="block truncate">{f.name}</b>
+              <b className="flex items-center gap-1.5">
+                <LevelTag level={f.level} />
+                <span className="truncate">{f.name}</span>
+              </b>
               <span className="flex items-center gap-1.5 text-xs text-[#474264]">
                 {f.status === 'FRIEND' && <span className={cn('size-2.5 rounded-full border border-[#1a1424]', f.online ? 'bg-[#4fb04b]' : 'bg-[#aaa6c8]')} />}
                 {f.status === 'SENT' ? 'Pedido enviado' : f.status === 'RECEIVED' ? 'Quer ser seu amigo' : f.busy ? 'Em duelo' : f.online ? 'Online' : 'Fora'}
               </span>
             </span>
             {f.status === 'FRIEND' && (
-              <Btn disabled={!f.online || f.busy} onClick={() => void challenge(f)}>
-                Desafiar
-              </Btn>
+              <span className="flex shrink-0 gap-1.5">
+                <Btn className="px-2.5" disabled={!f.online || f.busy} onClick={() => void challenge(f)}>
+                  Desafiar
+                </Btn>
+                <Btn tone="green" className="px-2.5" aria-label={`Chamar ${f.name} para uma dupla`} disabled={!f.online || f.busy} onClick={() => void team(f)}>
+                  2x2
+                </Btn>
+              </span>
             )}
             {f.status === 'RECEIVED' && (
               <Btn tone="green" onClick={() => void change('friend_accept', f.userId)}>
@@ -520,8 +545,10 @@ export function HistoryPanel() {
             </span>
             <span className="min-w-0 flex-1">
               <b className="block truncate">{m.rival}</b>
+              {m.mate && <span className="block truncate text-xs">com {m.mate}</span>}
               <span className="text-xs text-[#474264]">
-                {MODES[m.mode]} ·{' '}
+                {MODES[m.mode]}
+                {m.duo && ' 2x2'} ·{' '}
                 {new Date(m.at).toLocaleString('pt-BR', {
                   day: '2-digit',
                   month: '2-digit',

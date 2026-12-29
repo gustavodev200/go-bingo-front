@@ -4,16 +4,17 @@ import { ArrowLeft, BookOpen, Bot, History, Layers, Settings2, Share2, Store, Sw
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { PELEJA_CARDS, PELEJA_PACKS, pelejaRank, pelejaUpgrade, type PelejaCardId, type PelejaMe, type PelejaPack } from '@/contracts';
+import { PELEJA_CARDS, PELEJA_PACKS, pelejaLevel, pelejaRank, pelejaUpgrade, type PelejaCardId, type PelejaMe, type PelejaPack } from '@/contracts';
 import { cn } from '@/lib/utils';
 import { sfx } from './audio';
 import { Manual } from './manual';
 import { DeckPanel, FriendsPanel, HistoryPanel, RankingPanel, SettingsPanel, ShopPanel } from './panels';
+import { PartyScreen } from './party-screen';
 import { usePeleja, type Panel } from './store';
-import { Btn, Trim, CardFace, Coin, Chest, Cup, Logo, NightScene, Portrait, RankBadge, rankLabel, Title } from './ui';
+import { Btn, Trim, CardFace, Coin, Chest, Cup, LevelBar, LevelTag, Logo, NightScene, Portrait, RankBadge, rankLabel, Title } from './ui';
 
 export function HomeScreen({ me }: { me: PelejaMe }) {
-  const { panel, open, waiting, run, wait, act, openPack, busy, loot, challenge } = usePeleja();
+  const { panel, open, waiting, run, wait, act, openPack, busy, loot, challenge, party } = usePeleja();
   const rank = pelejaRank(me.trophies);
   const step = rank.next ? (me.trophies - rank.from) / (rank.next - rank.from) : 1;
   const { cards, packs, day } = me.state;
@@ -25,6 +26,10 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
   async function ranked() {
     wait({ kind: 'queue', since: Date.now() });
     if ((await run('queue', {})) === undefined) wait(null);
+  }
+  async function duo() {
+    wait({ kind: 'duo', since: Date.now() });
+    if ((await run('duo_queue', {})) === undefined) wait(null);
   }
   const nav: [Panel, string, typeof Layers, number][] = [
     ['deck', 'Baralho', Layers, upgrades],
@@ -41,7 +46,10 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
             <ArrowLeft className="size-6" strokeWidth={3} />
           </Link>
           <p className="min-w-0 flex-1 leading-tight">
-            <b className="block truncate">{me.name}</b>
+            <b className="flex items-center gap-1.5">
+              <LevelTag level={pelejaLevel(me.xp).level} />
+              <span className="truncate">{me.name}</span>
+            </b>
             <span className="text-xs">#{me.tag}</span>
           </p>
           <span className="flex items-center gap-1 rounded-lg border-2 border-[#ffc93c] bg-[#120e34] px-2 py-1 font-extrabold tabular-nums" aria-label={`${me.coins} florins`}>
@@ -61,9 +69,9 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
           <Portrait id="zenite" live className="-mr-4 w-[31%] max-w-[min(11rem,18vh)]" />
           <div className="z-10 text-center">
             <Logo className="text-[clamp(2.2rem,min(12.5vw,8vh),4.6rem)]" />
-            <p className="mt-2 text-sm font-semibold text-[#d9c9f2]">Duelo de cartas ao vivo</p>
+            <p className="mt-4 inline-block rounded-full bg-[#1a1448]/85 px-3 py-1 text-xs font-semibold whitespace-nowrap text-[#f2f0ff]">Duelo de cartas ao vivo, 1x1 e 2x2</p>
           </div>
-          <Portrait id="rainha" side={1} live mirror className="-ml-4 w-[31%] max-w-[min(11rem,18vh)]" />
+          <Portrait id="chefona" side={1} live mirror className="-ml-4 w-[31%] max-w-[min(11rem,18vh)]" />
         </div>
 
         <button
@@ -88,9 +96,20 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
           </span>
         </button>
 
+        <LevelBar xp={me.xp} className="w-full max-w-md rounded-full border-2 border-[#1a1424] bg-[#f2f0ff] px-2 py-1" />
+
         <div className="grid w-full max-w-md grid-cols-2 gap-3">
-          <Btn className="col-span-2 min-h-16 text-2xl" onClick={() => void ranked()}>
-            <Swords className="size-7" strokeWidth={2.5} /> Duelar
+          <Btn className="min-h-16 px-2 text-xl" onClick={() => void ranked()}>
+            <Swords className="size-6 shrink-0" strokeWidth={2.5} />
+            <span className="text-left leading-none">
+              Duelar<span className="mt-1 block text-xs font-bold">1 contra 1</span>
+            </span>
+          </Btn>
+          <Btn tone="green" className="min-h-16 px-2 text-xl" onClick={() => void duo()}>
+            <Users className="size-6 shrink-0" strokeWidth={2.5} />
+            <span className="text-left leading-none">
+              Em dupla<span className="mt-1 block text-xs font-bold">2 contra 2</span>
+            </span>
           </Btn>
           <Btn tone="blue" className="min-h-13 px-2 text-base whitespace-nowrap" onClick={() => open('friends')}>
             <Users className="size-5" /> Com amigos
@@ -122,7 +141,7 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
         </div>
       </main>
 
-      <nav aria-label="Dez Mundos" className="sticky bottom-0 border-t-2 border-[#ffc93c] bg-[#1a1448] pb-[env(safe-area-inset-bottom)] text-[#f2f0ff]">
+      <nav aria-label="Capas em Duelo" className="sticky bottom-0 border-t-2 border-[#ffc93c] bg-[#1a1448] pb-[env(safe-area-inset-bottom)] text-[#f2f0ff]">
         <div className="mx-auto grid max-w-2xl grid-cols-5">
           {nav.map(([id, label, Icon, n]) => (
             <button
@@ -155,10 +174,11 @@ export function HomeScreen({ me }: { me: PelejaMe }) {
       {panel === 'history' && <HistoryPanel />}
       {panel === 'settings' && <SettingsPanel />}
       {panel === 'manual' && <Manual onClose={() => open(null)} />}
+      {party && !waiting && !panel && <PartyScreen me={me} party={party} />}
       {waiting && <WaitingScreen />}
       {loot && <LootScreen />}
       {challenge && !waiting && <ChallengeCard />}
-      {!me.state.tutorial && !panel && !waiting && <Welcome />}
+      {!me.state.tutorial && !panel && !waiting && !party && <Welcome />}
     </div>
   );
 }
@@ -178,7 +198,7 @@ function WaitingScreen() {
   async function share() {
     const text = 'Aceita um duelo? Entre na minha sala:';
     try {
-      if (navigator.share) await navigator.share({ title: 'Dez Mundos', text, url: link });
+      if (navigator.share) await navigator.share({ title: 'Capas em Duelo', text, url: link });
       else {
         await navigator.clipboard.writeText(link);
         toast.success('Link copiado');
@@ -192,18 +212,24 @@ function WaitingScreen() {
       <NightScene className="absolute inset-0" />
       <div className="relative w-full max-w-sm space-y-5">
         <div className="flex justify-center">
-          <Portrait id="gato" live className="w-40" />
+          <Portrait id="telhado" live className="w-40" />
         </div>
-        {waiting.kind === 'queue' && (
+        {(waiting.kind === 'queue' || waiting.kind === 'duo') && (
           <>
-            <Title className="text-3xl">Procurando rival…</Title>
+            <Title className="text-3xl">{waiting.kind === 'duo' ? 'Montando as duplas…' : 'Procurando rival…'}</Title>
             <p className="font-display text-2xl tabular-nums">
               {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
             </p>
-            <p className="text-sm">{seconds < 15 ? 'Buscando alguém da sua altura.' : 'Pouca gente na fila agora. Chame um amigo ou treine enquanto isso.'}</p>
+            <p className="text-sm">
+              {seconds >= 15
+                ? 'Pouca gente na fila agora. Chame amigos ou treine enquanto isso.'
+                : waiting.kind === 'duo'
+                  ? 'Buscando um parceiro e dois rivais da sua altura.'
+                  : 'Buscando alguém da sua altura.'}
+            </p>
             {seconds >= 15 && (
-              <Btn tone="gold" className="w-full" onClick={() => void run('train', {})}>
-                <Bot className="size-5" /> Treinar contra a máquina
+              <Btn tone="gold" className="w-full" onClick={() => void run(waiting.kind === 'duo' ? 'duo_bots' : 'train', {})}>
+                <Bot className="size-5" /> {waiting.kind === 'duo' ? 'Treinar 2x2 com robôs' : 'Treinar contra a máquina'}
               </Btn>
             )}
           </>
@@ -240,14 +266,14 @@ function ChallengeCard() {
   return (
     <div
       role="alertdialog"
-      aria-label={`${challenge.name} desafiou você`}
+      aria-label={challenge.party ? `${challenge.name} chamou você para a equipe` : `${challenge.name} desafiou você`}
       className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-sm rounded-2xl border-4 border-[#1a1424] bg-[#ffd778] p-4 shadow-[0_6px_0_#1a1424] motion-safe:animate-in motion-safe:slide-in-from-top-10"
     >
       <div className="mb-3 flex items-center gap-3">
         <RankBadge trophies={challenge.trophies} className="size-12" />
         <p className="leading-tight font-bold">
           <span className="block text-lg font-black">{challenge.name}</span>
-          desafia você para um duelo!
+          {challenge.party ? 'chama você para um 2x2!' : 'desafia você para um duelo!'}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -338,17 +364,17 @@ function Welcome() {
   const [step, setStep] = useState(0);
   const pages: { art: PelejaCardId[]; title: string; text: string }[] = [
     {
-      art: ['nilo', 'iris'],
-      title: 'Dez mundos, um portal',
-      text: 'Heróis e vilões de dez mundos se encontram no mesmo campo. É um duelo ao vivo: derrube mais torres que o rival em 3 minutos.',
+      art: ['arrancada', 'nocaute'],
+      title: 'Dois universos, um portal',
+      text: 'Heróis e vilões de dez equipes se encontram no mesmo campo. É um duelo ao vivo, sozinho ou em dupla: derrube mais torres que o rival em 3 minutos.',
     },
     {
-      art: ['trovao', 'caramelo'],
+      art: ['pararraio', 'vulcanica'],
       title: 'Arraste cartas para o campo',
       text: 'Cada carta gasta mana, que enche sozinha embaixo. Solte do seu lado do rio; os personagens andam e lutam por conta própria.',
     },
     {
-      art: ['vega', 'mascara'],
+      art: ['prumo', 'ninguem'],
       title: 'Tome o portal',
       text: 'Uma tropa sua sozinha no portal do meio faz a mana encher mais rápido. O resto está no Manual, no canto da tela.',
     },

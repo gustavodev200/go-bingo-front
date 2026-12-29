@@ -9,7 +9,7 @@ export function PelejaArt() {
       <NightScene className="absolute inset-0" />
       <Portrait id="zenite" className="relative -mr-6 h-[82%] transition-transform duration-500 group-hover:-translate-y-1 group-hover:-rotate-3 motion-reduce:transition-none" />
       <Logo as="span" className="relative z-10 self-center text-3xl" />
-      <Portrait id="meianoite" side={1} mirror className="relative -ml-6 h-[82%] transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-3 motion-reduce:transition-none" />
+      <Portrait id="badalada" side={1} mirror className="relative -ml-6 h-[82%] transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-3 motion-reduce:transition-none" />
     </div>
   );
 }
