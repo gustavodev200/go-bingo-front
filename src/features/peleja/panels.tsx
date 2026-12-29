@@ -3,13 +3,37 @@
 import { Check, Copy, Swords, UserPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { PELEJA_CARD_IDS, PELEJA_CARDS, PELEJA_DECKS, PELEJA_ODDS, PELEJA_RANKS, pelejaDeckCost, pelejaScale, pelejaUpgrade, type PelejaCardId, type PelejaFriend, type PelejaMe, type PelejaMode, type PelejaRankRow } from '@/contracts';
+import {
+  PELEJA_CARD_IDS,
+  PELEJA_CARDS,
+  PELEJA_DECKS,
+  PELEJA_ODDS,
+  PELEJA_PACKS,
+  PELEJA_RANKS,
+  PELEJA_RARITIES,
+  PELEJA_RARITY_NAMES,
+  PELEJA_WORLDS,
+  pelejaRank,
+  pelejaUnlocked,
+  pelejaDeckCost,
+  pelejaScale,
+  pelejaUpgrade,
+  type PelejaBody,
+  type PelejaCardId,
+  type PelejaFriend,
+  type PelejaMe,
+  type PelejaMode,
+  type PelejaRankRow,
+  type PelejaWorld,
+} from '@/contracts';
 import { cn } from '@/lib/utils';
 import { audioPrefs, setAudioPref, sfx } from './audio';
 import { usePeleja } from './store';
 import { isLite } from './stage';
 import { Btn, CardFace, Coin, CostTag, Cup, Note, Portrait, RankBadge, rankLabel, RarityName, RARITY_BG, Row, Sheet, Title, Tabs, useQuery } from './ui';
 
+/** Patente que libera a carta: a própria dela ou a da raridade. */
+const tierOf = (id: PelejaCardId) => Math.max(PELEJA_CARDS[id].unlock ?? 0, PELEJA_ODDS[PELEJA_CARDS[id].rarity].tier);
 const close = () => usePeleja.getState().open(null);
 
 // ----- Baralho ---------------------------------------------------------------
@@ -22,10 +46,13 @@ export function DeckPanel({ me }: { me: PelejaMe }) {
   /** Carta da coleção esperando o lugar no baralho. */
   const [entering, setEntering] = useState<PelejaCardId | null>(null);
   const [sort, setSort] = useState<'cost' | 'rarity'>('rarity');
-  const rest = PELEJA_CARD_IDS.filter((id) => !deck.includes(id));
+
+  const [world, setWorld] = useState<PelejaWorld | 'todos'>('todos');
+  const tier = pelejaRank(me.best).tier;
   const order = (list: PelejaCardId[]) => (sort === 'cost' ? [...list].sort((a, b) => PELEJA_CARDS[a].cost - PELEJA_CARDS[b].cost) : list);
-  const owned = order(rest.filter((id) => cards[id]));
-  const missing = order(rest.filter((id) => !cards[id]));
+  const inWorld = (id: PelejaCardId) => world === 'todos' || PELEJA_CARDS[id].world === world;
+  const owned = order(PELEJA_CARD_IDS.filter((id) => inWorld(id) && !deck.includes(id) && cards[id]));
+  const missing = order(PELEJA_CARD_IDS.filter((id) => inWorld(id) && !cards[id]));
 
   async function swap(out: PelejaCardId) {
     if (!entering) return setOpen(out);
@@ -38,12 +65,21 @@ export function DeckPanel({ me }: { me: PelejaMe }) {
       title="Baralho"
       onClose={close}
       wide
-      tabs={<Tabs value={String(index)} options={Array.from({ length: PELEJA_DECKS }, (_, i) => [String(i), `Baralho ${i + 1}`] as const)} onChange={(v) => void act('deck_use', { index: Number(v) })} />}
+      tabs={
+        <Tabs value={String(index)} options={Array.from({ length: PELEJA_DECKS }, (_, i) => [String(i), `Baralho ${i + 1}`] as const)} onChange={(v) => void act('deck_use', { index: Number(v) })} />
+      }
     >
-      <div className={cn('rounded-xl border-[3px] border-[#1a1424] p-3 pt-4', entering ? 'bg-[#ffd778]' : 'bg-[#2b5cab]')}>
+      <div className={cn('rounded-xl border-[3px] border-[#1a1424] p-3 pt-4', entering ? 'bg-[#ffd778]' : 'bg-[#2f62d0]')}>
         <div className="grid grid-cols-4 gap-x-2.5 gap-y-3 text-[10px] sm:grid-cols-8 sm:gap-x-2">
           {deck.map((id) => (
-            <button key={id} type="button" disabled={busy} aria-label={entering ? `Trocar ${PELEJA_CARDS[id].name}` : `Ver ${PELEJA_CARDS[id].name}`} onClick={() => void swap(id)} className={cn('focus-visible:outline-3 focus-visible:outline-white', entering && 'motion-safe:animate-pulse')}>
+            <button
+              key={id}
+              type="button"
+              disabled={busy}
+              aria-label={entering ? `Trocar ${PELEJA_CARDS[id].name}` : `Ver ${PELEJA_CARDS[id].name}`}
+              onClick={() => void swap(id)}
+              className={cn('focus-visible:outline-3 focus-visible:outline-white', entering && 'motion-safe:animate-pulse')}
+            >
               <CardFace id={id} level={cards[id]?.l} copies={cards[id]?.n} />
             </button>
           ))}
@@ -69,6 +105,19 @@ export function DeckPanel({ me }: { me: PelejaMe }) {
           {sort === 'cost' ? 'Por mana' : 'Por raridade'}
         </button>
       </div>
+      <div role="group" aria-label="Filtrar por mundo" className="-mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 pb-2">
+        {([['todos', 'Todos'], ...Object.entries(PELEJA_WORLDS)] as [PelejaWorld | 'todos', string][]).map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={world === id}
+            onClick={() => setWorld(id)}
+            className={cn('min-h-11 shrink-0 rounded-full border-2 border-[#1a1424] px-3 text-xs font-extrabold', world === id ? 'bg-[#1a1424] text-white' : 'bg-white/70')}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="grid grid-cols-4 gap-x-2.5 gap-y-3.5 pt-1 text-[10px] sm:grid-cols-7">
         {owned.map((id) => (
           <button key={id} type="button" aria-label={`Ver ${PELEJA_CARDS[id].name}`} onClick={() => setOpen(id)}>
@@ -77,7 +126,7 @@ export function DeckPanel({ me }: { me: PelejaMe }) {
         ))}
         {missing.map((id) => (
           <button key={id} type="button" aria-label={`${PELEJA_CARDS[id].name}, ainda não encontrada`} onClick={() => setOpen(id)} className="opacity-70 grayscale-[.6]">
-            <CardFace id={id} dim />
+            <CardFace id={id} dim={pelejaUnlocked(id, tier)} locked={pelejaUnlocked(id, tier) ? undefined : PELEJA_RANKS[tierOf(id)].name} />
           </button>
         ))}
       </div>
@@ -100,6 +149,34 @@ export function DeckPanel({ me }: { me: PelejaMe }) {
   );
 }
 
+/** Poderes em palavras, a partir da tabela de balanceamento. */
+export function pelejaPowers(b: PelejaBody): string[] {
+  const s = (ticks: number) => `${(ticks / 20).toFixed(1).replace('.', ',')} s`;
+  const list: (string | false | undefined | 0)[] = [
+    b.guard && `escudo de ${b.guard}% da vida`,
+    b.chain && `raio salta para mais ${b.chain}`,
+    b.stun && `paralisa ${s(b.stun)}`,
+    b.combo && `golpes seguidos: +${b.combo}% cada`,
+    b.blink && `salta até o alvo a cada ${s(b.blink)}`,
+    b.mend && 'cura aliados em volta',
+    b.drain && `cura ${b.drain}% do dano que causa`,
+    b.slow && `deixa lento ${s(b.slow)}`,
+    b.splash && (b.around ? 'golpe em volta do corpo' : 'dano em área'),
+    b.knock && 'empurra o alvo',
+    b.charge && 'corrida: golpe em dobro',
+    b.sneaky && 'invisível até atacar',
+    b.fury && 'enfurece com pouca vida',
+    b.rises && `volta uma vez com ${b.rises}% da vida`,
+    b.embers && 'deixa brasas no chão',
+    b.spawns && 'chama reforços',
+    b.leaves && 'deixa um aliado ao cair',
+    b.entry && 'pancada ao entrar',
+    b.burst && 'explode ao cair',
+    b.swims && 'atravessa a água',
+  ];
+  return list.filter((x): x is string => !!x);
+}
+
 function CardSheet({ id, me, onClose, onUse }: { id: PelejaCardId; me: PelejaMe; onClose(): void; onUse?(): void }) {
   const { act, busy } = usePeleja();
   const def = PELEJA_CARDS[id];
@@ -119,11 +196,15 @@ function CardSheet({ id, me, onClose, onUse }: { id: PelejaCardId; me: PelejaMe;
     if (body.life) rows.push(['Dura', sec(body.life)]);
     rows.push(['Acerta', body.hits === 'all' ? 'terra e ar' : body.hits === 'build' ? 'só construções' : 'só terra']);
     if (def.count) rows.push(['Quantos', String(def.count)]);
+    for (const power of pelejaPowers(body)) rows.push(['Poder', power]);
   }
   if (spell) {
     if (spell.dmg) rows.push(['Dano', `${pelejaScale(spell.dmg, level)}${spell.pulses ? ` × ${spell.pulses}` : ''}${grow(spell.dmg)}`], ['Dano em torre', '40%']);
-    if (spell.root) rows.push(['Prende', sec(spell.root)]);
-    if (spell.party) rows.push(['Bênção', sec(spell.party)], ['Cura (0,5 s)', `${pelejaScale(spell.heal!, level)}${grow(spell.heal!)}`]);
+    if (spell.root) rows.push(['Paralisa', sec(spell.root)]);
+    if (spell.slow) rows.push(['Deixa lento', sec(spell.slow)]);
+    if (spell.guard) rows.push(['Escudo', String(pelejaScale(spell.guard, level))]);
+    if (spell.knock) rows.push([spell.knock < 0 ? 'Puxa' : 'Empurra', 'sim']);
+    if (spell.party) rows.push(['Acelera', sec(spell.party)], ['Cura (0,5 s)', `${pelejaScale(spell.heal!, level)}${grow(spell.heal!)}`]);
     rows.push(['Raio', `${(spell.radius / 100).toFixed(1).replace('.', ',')} passos`]);
   }
   return (
@@ -137,27 +218,30 @@ function CardSheet({ id, me, onClose, onUse }: { id: PelejaCardId; me: PelejaMe;
           <div className="flex flex-wrap gap-1.5">
             <RarityName rarity={def.rarity} />
             <span className="rounded-full bg-[#1a1424] px-2.5 py-0.5 text-xs font-bold text-white">{own ? `Nível ${level}` : 'Falta encontrar'}</span>
+            <span className="rounded-full bg-[#2f6fe0] px-2.5 py-0.5 text-xs font-bold text-white">{PELEJA_WORLDS[def.world]}</span>
+            {def.villain && <span className="rounded-full bg-[#d42a48] px-2.5 py-0.5 text-xs font-bold text-white">Vilão</span>}
           </div>
           <p className="text-[15px] leading-snug font-semibold">{def.text}</p>
-          <p className="text-sm leading-snug text-[#57452f]">Dica: {def.tip}</p>
+          <p className="text-sm leading-snug text-[#474264]">Dica: {def.tip}</p>
         </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-1.5 text-sm">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-2 rounded-md bg-white/60 px-2.5 py-1.5">
-            <dt className="text-[#57452f]">{k}</dt>
+          <div key={k + v} className={cn('flex justify-between gap-2 rounded-md bg-white/60 px-2.5 py-1.5', k === 'Poder' && 'col-span-2 bg-[#ffe9a0]')}>
+            <dt className="text-[#474264]">{k}</dt>
             <dd className="text-right font-extrabold tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
-      {!own && <p className="mt-4 text-center text-sm font-semibold">Sai nos baús e no mercado{PELEJA_ODDS[def.rarity].tier ? `, a partir da patente ${PELEJA_RANKS[PELEJA_ODDS[def.rarity].tier].name}` : ''}.</p>}
+      {!own && (
+        <p className="mt-4 text-center text-sm font-semibold">
+          Sai nas cápsulas e no mercado
+          {tierOf(id) ? `, a partir da patente ${PELEJA_RANKS[tierOf(id)].name}` : ''}.
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap justify-center gap-3">
         {own && price && (
-          <Btn
-            tone="green"
-            disabled={busy || own.n < price.copies || me.coins < price.coins}
-            onClick={() => void act('upgrade', { card: id }).then((ok) => ok && sfx('fresh'))}
-          >
+          <Btn tone="green" disabled={busy || own.n < price.copies || me.coins < price.coins} onClick={() => void act('upgrade', { card: id }).then((ok) => ok && sfx('fresh'))}>
             Melhorar <Coin /> {price.coins} · cópias {own.n}/{price.copies}
           </Btn>
         )}
@@ -185,7 +269,7 @@ export function ShopPanel({ me }: { me: PelejaMe }) {
           <div key={slot} className="space-y-2">
             <CardFace id={o.card} className={cn('mx-auto max-w-36', o.sold && 'opacity-50')}>
               <span className="absolute right-1 bottom-1 rounded-md bg-[#1a1424] px-1.5 py-0.5 text-sm font-extrabold text-white">×{o.copies}</span>
-              {!me.state.cards[o.card] && <span className="absolute top-1 right-1 rounded-md bg-[#a3222f] px-1.5 py-0.5 font-extrabold text-white">Nova!</span>}
+              {!me.state.cards[o.card] && <span className="absolute top-1 right-1 rounded-md bg-[#d42a48] px-1.5 py-0.5 font-extrabold text-white">Nova!</span>}
             </CardFace>
             <Btn tone="gold" className="w-full" disabled={busy || o.sold || me.coins < o.price} onClick={() => void act('buy', { slot }).then((ok) => ok && sfx('coin'))}>
               {o.sold ? (
@@ -231,7 +315,7 @@ export function RankingPanel({ me }: { me: PelejaMe }) {
 function RankList({ scope, me }: { scope: 'global' | 'season' | 'friends'; me: PelejaMe }) {
   const { data, error } = useQuery('ranking', { scope });
   if (error) return <Note>{error}</Note>;
-  if (!data) return <Note>Consultando os arautos…</Note>;
+  if (!data) return <Note>Buscando os melhores…</Note>;
   const row = (r: PelejaRankRow) => (
     <Row key={r.userId} className={cn(r.userId === me.userId && 'bg-[#ffd778]')}>
       <Title as="span" className="w-9 text-center text-lg">
@@ -240,7 +324,7 @@ function RankList({ scope, me }: { scope: 'global' | 'season' | 'friends'; me: P
       <RankBadge trophies={r.trophies} className="size-10" />
       <span className="min-w-0 flex-1">
         <b className="block truncate">{r.name}</b>
-        <span className="text-xs text-[#57452f]">{rankLabel(r.trophies)}</span>
+        <span className="text-xs text-[#474264]">{rankLabel(r.trophies)}</span>
       </span>
       <b className="flex items-center gap-1 tabular-nums">
         {r.value} <Cup />
@@ -263,6 +347,12 @@ function RankList({ scope, me }: { scope: 'global' | 'season' | 'friends'; me: P
     </>
   );
 }
+/** O que a patente traz: raridades, cartas próprias dela e a cápsula. */
+const unlocksAt = (tier: number) => {
+  const rarity = PELEJA_RARITIES.filter((r) => PELEJA_ODDS[r].tier === tier).map((r) => `cartas ${PELEJA_RARITY_NAMES[r]}s`);
+  const cards = PELEJA_CARD_IDS.filter((id) => PELEJA_CARDS[id].unlock === tier).map((id) => PELEJA_CARDS[id].name);
+  return [...(rarity.length || cards.length ? [`Libera ${[...rarity, ...cards].join(', ')}`] : []), PELEJA_PACKS.patente.name].join(' + ');
+};
 function RankLadder({ best }: { best: number }) {
   return (
     <ol className="space-y-2">
@@ -272,7 +362,7 @@ function RankLadder({ best }: { best: number }) {
             <RankBadge trophies={r.from} className="size-12" />
             <span className="flex-1">
               <b className="block">{r.name}</b>
-              <span className="text-xs text-[#57452f]">{i === 0 ? 'Todo mundo começa aqui' : i === 1 ? 'Libera cartas de Ouro + Baú Real' : i === 2 ? 'Libera cartas da Coroa + Baú Real' : 'Baú Real'}</span>
+              <span className="text-xs text-[#474264]">{i === 0 ? 'Todo mundo começa aqui' : unlocksAt(i)}</span>
             </span>
             <b className="flex items-center gap-1 tabular-nums">
               {r.from} <Cup />
@@ -314,10 +404,11 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
     open(null);
     wait({ kind: 'challenge', name: f.name });
   }
-  const field = 'min-h-11 w-full min-w-0 rounded-lg border-[3px] border-[#1a1424] bg-white px-3 font-bold uppercase placeholder:text-[#8a7765] placeholder:normal-case focus-visible:outline-3 focus-visible:outline-[#2b5cab]';
+  const field =
+    'min-h-11 w-full min-w-0 rounded-lg border-[3px] border-[#1a1424] bg-white px-3 font-bold uppercase placeholder:text-[#6f6a90] placeholder:normal-case focus-visible:outline-3 focus-visible:outline-[#2f62d0]';
   return (
     <Sheet title="Amigos" onClose={close}>
-      <section className="rounded-xl border-[3px] border-[#1a1424] bg-[#2b5cab] p-3 text-white">
+      <section className="rounded-xl border-[3px] border-[#1a1424] bg-[#2f62d0] p-3 text-white">
         <Title as="h3" className="text-lg">
           Jogar com alguém agora
         </Title>
@@ -372,8 +463,8 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
             <RankBadge trophies={f.trophies} className="size-10" />
             <span className="min-w-0 flex-1">
               <b className="block truncate">{f.name}</b>
-              <span className="flex items-center gap-1.5 text-xs text-[#57452f]">
-                {f.status === 'FRIEND' && <span className={cn('size-2.5 rounded-full border border-[#1a1424]', f.online ? 'bg-[#4fb04b]' : 'bg-[#b9ab98]')} />}
+              <span className="flex items-center gap-1.5 text-xs text-[#474264]">
+                {f.status === 'FRIEND' && <span className={cn('size-2.5 rounded-full border border-[#1a1424]', f.online ? 'bg-[#4fb04b]' : 'bg-[#aaa6c8]')} />}
                 {f.status === 'SENT' ? 'Pedido enviado' : f.status === 'RECEIVED' ? 'Quer ser seu amigo' : f.busy ? 'Em duelo' : f.online ? 'Online' : 'Fora'}
               </span>
             </span>
@@ -387,12 +478,17 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
                 Aceitar
               </Btn>
             )}
-            <button type="button" aria-label={f.status === 'FRIEND' ? `Desfazer amizade com ${f.name}` : `Recusar ${f.name}`} onClick={() => void change('friend_remove', f.userId)} className="grid size-11 shrink-0 place-items-center">
+            <button
+              type="button"
+              aria-label={f.status === 'FRIEND' ? `Desfazer amizade com ${f.name}` : `Recusar ${f.name}`}
+              onClick={() => void change('friend_remove', f.userId)}
+              className="grid size-11 shrink-0 place-items-center"
+            >
               <X className="size-5" />
             </button>
           </Row>
         ))}
-        {data?.length === 0 && <Note>Troque selos com seus aliados: amigos online aparecem aqui prontos para o desafio.</Note>}
+        {data?.length === 0 && <Note>Troque selos com seus amigos: amigos online aparecem aqui prontos para o desafio.</Note>}
       </div>
     </Sheet>
   );
@@ -400,7 +496,11 @@ export function FriendsPanel({ me }: { me: PelejaMe }) {
 
 // ----- Histórico e ajustes ---------------------------------------------------
 
-const MODES: Record<PelejaMode, string> = { ranked: 'Ranqueada', friend: 'Amistoso', cpu: 'Treino' };
+const MODES: Record<PelejaMode, string> = {
+  ranked: 'Ranqueada',
+  friend: 'Amistoso',
+  cpu: 'Treino',
+};
 export function HistoryPanel() {
   const { data, error } = useQuery('history', {});
   return (
@@ -410,11 +510,24 @@ export function HistoryPanel() {
       <div className="space-y-2">
         {data?.map((m) => (
           <Row key={m.id}>
-            <span className={cn('w-20 shrink-0 rounded-md px-2 py-1 text-center text-sm font-extrabold text-white', m.result === 'win' ? 'bg-[#3c7a47]' : m.result === 'loss' ? 'bg-[#a3222f]' : 'bg-[#5d586a]')}>{m.result === 'win' ? 'Vitória' : m.result === 'loss' ? 'Derrota' : 'Empate'}</span>
+            <span
+              className={cn(
+                'w-20 shrink-0 rounded-md px-2 py-1 text-center text-sm font-extrabold text-white',
+                m.result === 'win' ? 'bg-[#3c7a47]' : m.result === 'loss' ? 'bg-[#d42a48]' : 'bg-[#5d586a]',
+              )}
+            >
+              {m.result === 'win' ? 'Vitória' : m.result === 'loss' ? 'Derrota' : 'Empate'}
+            </span>
             <span className="min-w-0 flex-1">
               <b className="block truncate">{m.rival}</b>
-              <span className="text-xs text-[#57452f]">
-                {MODES[m.mode]} · {new Date(m.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+              <span className="text-xs text-[#474264]">
+                {MODES[m.mode]} ·{' '}
+                {new Date(m.at).toLocaleString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
               </span>
             </span>
             <Title as="span" className="text-lg">
@@ -439,9 +552,9 @@ function Toggle({ label, hint, on, onChange }: { label: string; hint: string; on
     <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full items-center gap-3 rounded-lg border-2 border-[#1a1424] bg-white/55 p-3 text-left">
       <span className="flex-1">
         <b className="block">{label}</b>
-        <span className="text-xs text-[#57452f]">{hint}</span>
+        <span className="text-xs text-[#474264]">{hint}</span>
       </span>
-      <span className={cn('relative h-7 w-12 rounded-full border-[3px] border-[#1a1424] transition-colors', on ? 'bg-[#3c7a47]' : 'bg-[#cbbd9f]')}>
+      <span className={cn('relative h-7 w-12 rounded-full border-[3px] border-[#1a1424] transition-colors', on ? 'bg-[#3c7a47]' : 'bg-[#bdb9dc]')}>
         <span className={cn('absolute top-0.5 size-4.5 rounded-full border-2 border-[#1a1424] bg-white transition-all', on ? 'left-5.5' : 'left-0.5')} />
       </span>
     </button>
@@ -457,7 +570,7 @@ export function SettingsPanel({ onClose = close }: { onClose?(): void }) {
     <Sheet title="Ajustes" onClose={onClose}>
       <div className="space-y-2">
         <Toggle label="Efeitos sonoros" hint="Golpes, cartas e torres" on={prefs.sound} onChange={audio('sound')} />
-        <Toggle label="Música" hint="Tambores e alaúde durante o duelo" on={prefs.music} onChange={audio('music')} />
+        <Toggle label="Música" hint="Batida de luta durante o duelo" on={prefs.music} onChange={audio('music')} />
         <Toggle
           label="Modo leve"
           hint="Menos partículas e desenho mais simples. Vale no próximo duelo"

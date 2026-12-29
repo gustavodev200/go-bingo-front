@@ -1,5 +1,20 @@
-import { PELEJA_CARDS, PELEJA_CROSSINGS, PELEJA_FIELD, PELEJA_TICK_MS, PELEJA_YARD, pelejaBody, pelejaRank, type PelejaBodyId, type PelejaCardId, type PelejaFx, type PelejaShot, type PelejaSide, type PelejaUnit } from '@/contracts';
+import {
+  PELEJA_CARDS,
+  PELEJA_CROSSINGS,
+  PELEJA_FIELD,
+  PELEJA_TICK_MS,
+  PELEJA_YARD,
+  pelejaBody,
+  pelejaRank,
+  type PelejaBodyId,
+  type PelejaCardId,
+  type PelejaFx,
+  type PelejaShot,
+  type PelejaSide,
+  type PelejaUnit,
+} from '@/contracts';
 import { Brush, C, INK, mix, TEAM, type Ctx } from './art/brush';
+import { star } from './art/anime';
 import { paintField, paintRunes, themeFor } from './art/field';
 import { puppet } from './art/puppets';
 import type { Pose } from './art/rig';
@@ -9,19 +24,40 @@ import { Effects, fire, shine } from './fx';
 
 /** Altura de cada boneco no campo, em unidades (o desenho tem ~100). */
 const SIZE: Partial<Record<PelejaBodyId, number>> = {
-  ladroes: 1.72, corvos: 1.55, lanceiros: 1.95, cacadoras: 1.95, rei: 2.75, carrasco: 2.4, dragao: 2.45, javali: 2.05, cavaleiro: 2.05, princesa: 1.95, cervo: 1.95, torre: 2.05, castelo: 2.1, balista: 1.9, taverna: 1.85, braseiro: 1.8, lobisomem: 2.25,
+  goteiras: 1.45, brotos: 1.45, origamis: 1.45, lanternas: 1.55, cuco: 1.55, palhacos: 1.5, pimentas: 1.65, parafusos: 1.65, faiscas: 1.8, ponteiros: 1.85, pipas: 1.7, gato: 1.7,
+  zenite: 2.5, tufao: 2, leviata: 2.35, baleote: 1.9, forcudo: 2.2, gula: 2.45, condutor: 2.35, locomotiva: 2.1, vagao: 1.9, mega: 2.15, geladeira: 2.15, pagina: 2.1, caramelo: 2.1, cacto: 1.95, bolinho: 2, poca: 1.9, borrao: 1.95, jade: 1.9, louva: 1.9,
+  torre: 2.05, castelo: 2.1, farol: 1.75, ninho: 1.75, canhao: 1.9, estufa: 1.8, torreta: 1.75, estante: 1.7,
 }; // prettier-ignore
-const sizeOf = (b: PelejaBodyId) => SIZE[b] ?? 2.1;
+const sizeOf = (b: PelejaBodyId) => SIZE[b] ?? 1.98;
 /** Topo do desenho, para a barra de vida não cobrir o rosto. */
-const TOP: Partial<Record<PelejaBodyId, number>> = { cavaleiro: 136, princesa: 142, cervo: 142, dragao: 128, arquimago: 134, gargula: 122, bruxa: 122, rei: 122, taverna: 122, braseiro: 122, lanceiros: 116, javali: 92, corvos: 96 };
+const TOP: Partial<Record<PelejaBodyId, number>> = {
+  goteiras: 92, brotos: 108, origamis: 104, lanternas: 92, cuco: 82, palhacos: 116, pimentas: 98, parafusos: 108, gato: 100, bolinho: 100, baleote: 98, pipas: 124, poca: 120, cacto: 132, geladeira: 126, vagao: 110, locomotiva: 124, caramelo: 152, louva: 114,
+  mega: 184, tufao: 166, leviata: 138, pagina: 156, borrao: 128, wok: 166, nimbo: 164, rainha: 166, mascara: 146, moncao: 156, condutor: 146, sonia: 142, orquidea: 150, gula: 146, jade: 146, vega: 144,
+  farol: 160, ninho: 154, canhao: 98, estufa: 146, torreta: 122, estante: 160,
+}; // prettier-ignore
 const FLY = 110;
 /** Tiques de preparo antes do golpe e de volta depois dele. */
 const WIND = 5;
 const BACK = 6;
-type Bolt = 'arrow' | 'heavy' | 'fire' | 'frost' | 'orb';
-const SHOT: Partial<Record<PelejaBodyId, Bolt>> = { piromante: 'fire', bruxa: 'frost', balista: 'heavy', castelo: 'orb' };
-/** Som e cor do golpe de quem bate de perto. */
-const BLADE: Partial<Record<PelejaBodyId, string>> = { rei: '#5dffc0', conde: '#ff3b5c', lobisomem: '#ffb02f', corsaria: '#d6f0ff', dancarina: '#ffd977', arquimago: C.arcane };
+type Bolt = 'orb' | 'fire' | 'frost' | 'zap' | 'blade' | 'card' | 'ink' | 'ball' | 'wave' | 'pin';
+/** O que cada um dispara e a cor do disparo. */
+const SHOT: Partial<Record<PelejaBodyId, readonly [Bolt, string]>> = {
+  astra: ['zap', '#9df3ff'], farol: ['wave', '#ffe14a'], vega: ['orb', '#8a5cff'], eclipse: ['fire', C.fire], trovao: ['zap', '#ffe14a'], neon: ['blade', '#38f0ff'], moncao: ['frost', C.frost], tufao: ['zap', '#ffe14a'],
+  ponteiros: ['blade', '#ffd35c'], meianoite: ['wave', '#fff3a8'], pipas: ['ball', '#ffe14a'], brisa: ['wave', '#a8ffc8'], nimbo: ['zap', '#a9c4ff'], malabar: ['pin', '#e2574c'], canhao: ['ball', '#4a9ae0'], rainha: ['card', '#ffb03a'],
+  rosa: ['blade', '#ff8aa8'], jade: ['blade', '#8affc0'], wok: ['fire', C.fire], sonia: ['card', '#ffe9b8'], torreta: ['ball', '#ffe14a'], nina: ['ink', '#7a8aff'], poeta: ['ink', '#8affd0'], torre: ['blade', '#9df3ff'],
+}; // prettier-ignore
+/** Cor do golpe de quem bate de perto. */
+const BLADE: Partial<Record<PelejaBodyId, string>> = {
+  faiscas: '#ffd35c', nilo: '#5fe0ff', zenite: '#59e6d8', goteiras: '#8ad4fa', garoa: '#ffd04a', poca: '#8ad4fa', tique: '#ffd35c', iris: '#ffe9a8', ampulheta: '#ffd35c', arpao: '#9fe8ff', leviata: '#cfe6ff', mascara: '#ff6ad0', lola: '#ff8ac0',
+  erva: '#c0ff4a', orquidea: '#ff8ad8', louva: '#a8ffa0', pimentas: C.fire, caramelo: C.fire, ramiro: '#ff7a5a', brasa: C.fire, lanternas: '#ffb84a', condutor: '#ffb84a', locomotiva: '#5fffc8', gato: '#dfe4ff', ima: '#7fd0ff', geladeira: C.frost, mega: '#ffb03a', borrao: '#ff5a8a', pagina: '#ffffff', marcador: '#ffd35c',
+}; // prettier-ignore
+/** Quem treme o chão ao bater. */
+const HEAVY = new Set<PelejaBodyId>(['forcudo', 'rolo', 'bolinho', 'condutor', 'locomotiva', 'vagao', 'mega', 'geladeira', 'gula', 'ampulheta', 'zenite', 'baleote', 'leviata', 'britadeira', 'ciro']);
+/** Quem se desfaz em vez de tombar. */
+const REMAINS: Partial<Record<PelejaBodyId, readonly string[]>> = {
+  goteiras: ['#58b4ea', '#c4ecff'], poca: ['#3f9fd8', '#c4ecff'], tufao: ['#8fb4e6', '#dff2ff'], cuco: [C.gold, '#e8644a'], palhacos: ['#ffd04a', '#7a4fd0', '#e2574c'], parafusos: [C.steel, C.gold], geladeira: ['#dfeaf4', C.iron, '#9fe8ff'], mega: ['#b8743a', C.steel, C.gold], vagao: ['#8a3f34', C.steel], locomotiva: ['#3d3474', '#5fffc8'],
+  origamis: ['#ffffff', '#e6defa'], pagina: ['#ffffff', '#e6defa'], borrao: ['#1c1730', '#4a3f78'], rascunho: ['#f6f1e2', '#ffd04a'], rosa: ['#ffc0d0', '#ff8aa8'], bolinho: ['#fff2dc', '#e2574c'],
+}; // prettier-ignore
 
 export const isLite = () => {
   try {
@@ -41,7 +77,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
   const lite = isLite();
   const calm = lite || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const effects = new Effects(calm, (ctx, id, team, x, y, face, tilt, sy) => drawPuppet(ctx, id, team, x, y, face, sizeOf(id), { k: 'hit', f: 0.2 }, { tilt, sy }));
-  /** Último golpe já mostrado de cada boneco e última leva de cada chuva de pedras. */
+  /** Último golpe já mostrado de cada boneco e última leva de cada chuva de estrelas. */
   const swung = new Map<number, number>();
   const waves = new WeakMap<object, number>();
   const mounted = performance.now();
@@ -57,7 +93,14 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     if (!box.width || !box.height) return;
     const dpr = Math.min(lite ? 1.25 : 2, window.devicePixelRatio || 1);
     const k = Math.min(box.width / (PELEJA_FIELD.w + 20), box.height / (PELEJA_FIELD.h + 230));
-    const next = { w: box.width, h: box.height, dpr, k, x: (box.width - PELEJA_FIELD.w * k) / 2, y: (box.height - PELEJA_FIELD.h * k) / 2 + 80 * k };
+    const next = {
+      w: box.width,
+      h: box.height,
+      dpr,
+      k,
+      x: (box.width - PELEJA_FIELD.w * k) / 2,
+      y: (box.height - PELEJA_FIELD.h * k) / 2 + 80 * k,
+    };
     // A floresta em volta cobre a sobra da tela.
     const need = Math.ceil(Math.max(0, next.x) / k) + 40;
     const same = field && next.k === view.k && next.dpr === view.dpr && need <= padX;
@@ -128,7 +171,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
         effects.ring(PELEJA_YARD.x, PELEJA_YARD.y, 320, color, 800);
         effects.rise(PELEJA_YARD.x, PELEJA_YARD.y, 22, color, 150, 24);
         if (mine) sfx('yard');
-        duel.say(mine ? 'O círculo é seu: mana mais rápida!' : 'O rival tomou o círculo de runas');
+        duel.say(mine ? 'O portal é seu: mana mais rápida!' : 'O rival tomou o portal');
       }
       return;
     }
@@ -138,16 +181,32 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     else if (f.k === 'drop') {
       if (f.side !== duel.side) sfx('drop');
       effects.ring(x, y, 150, own);
-      if (f.body === 'arquimago') {
-        effects.bolt(x, y, C.arcane);
-        effects.glow(x, y - 60, 330, C.arcane, 520);
-        effects.ring(x, y, 250, C.arcane, 620);
-        effects.sparks(x, y, 18, C.arcane, 1.2, 26);
-        effects.quake(0.35);
-        sfx('thunder');
-      }
+      const def = PELEJA_CARDS[f.body as PelejaCardId];
+      if (def?.rarity === 'coroa') entrance(f.body, x, y);
     } else if (f.k === 'die') die(f.body, f.side, x, y, own);
-    else if (f.k === 'rise') {
+    else if (f.k === 'chain') {
+      const [tx, ty] = seenAt(f.tx, f.ty);
+      effects.arc(x, y - 60, tx, ty - 60, hue(f.body));
+      effects.sparks(tx, ty - 30, 5, hue(f.body), 0.7);
+      sfx('zap');
+    } else if (f.k === 'blink') {
+      const [tx, ty] = seenAt(f.tx, f.ty);
+      const color = hue(f.body);
+      effects.streak(x, y - 60, tx, ty - 60, color);
+      effects.dust(x, y, 4, 60);
+      effects.ring(tx, ty, 120, color, 300);
+      effects.glow(tx, ty - 60, 130, '#ffffff', 180);
+      sfx('dash');
+    } else if (f.k === 'blast') {
+      const color = hue(f.body);
+      effects.boom(x, y - 30, f.r * 1.05, color, '#ffffff');
+      effects.lines(x, y - 40, 14, f.r * 1.3, color);
+      effects.quake(f.r > 200 ? 0.6 : 0.2);
+      sfx(f.r > 200 ? 'boom' : 'pop');
+    } else if (f.k === 'guard') {
+      effects.shatter(x, y - 60, f.r * 1.8);
+      sfx('ice');
+    } else if (f.k === 'rise') {
       effects.ring(x, y, 260, '#3fffb0', 800);
       effects.glow(x, y - 80, 330, '#3fffb0', 900);
       effects.rise(x, y, 34, '#5dffc0', 100, 26);
@@ -158,28 +217,78 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       effects.flash = calm ? 0 : f.tower === 3 ? 0.9 : 0.45;
       sfx('tower');
       effects.boom(x, y - 90, f.tower === 3 ? 480 : 340, C.fire, C.flame);
-      effects.chunks(x, y, f.tower === 3 ? 64 : 42, ['#8e90a4', '#6f7287', '#a9abbd', own], 1.5);
+      effects.chunks(x, y, f.tower === 3 ? 64 : 42, ['#d9d4ea', '#a7a0c4', '#8a84ab', own], 1.5);
+      effects.lines(x, y - 100, 22, f.tower === 3 ? 760 : 520, '#ffffff');
       effects.dust(x, y, 16, 190, '#b9b2b8');
       duel.say(f.side === duel.side ? 'Você perdeu uma torre!' : 'Torre no chão!');
     } else if (f.k === 'spell') {
-      const r = PELEJA_CARDS[f.card].spell!.radius;
-      if (f.card === 'frasco') {
-        effects.boom(x, y, r * 1.15, C.fire, '#b9ff7a');
-        effects.chunks(x, y, 10, ['#bfe3da', '#57d06a'], 0.9);
+      castFx(f.card, x, y, PELEJA_CARDS[f.card].spell!.radius);
+    }
+  }
+  const hue = (body: PelejaBodyId) => SHOT[body]?.[1] ?? BLADE[body] ?? '#ffe2a8';
+
+  /** Lendária chega com cerimônia; Zênite, com o céu junto. */
+  function entrance(body: PelejaBodyId, x: number, y: number) {
+    const color = hue(body);
+    const top = body === 'zenite';
+    effects.bolt(x, y, color);
+    effects.glow(x, y - 60, top ? 620 : 330, color, top ? 900 : 520);
+    effects.ring(x, y, top ? 520 : 250, color, top ? 900 : 620);
+    effects.sparks(x, y, top ? 40 : 18, color, top ? 1.8 : 1.2, 26);
+    effects.lines(x, y - 60, top ? 30 : 14, top ? 820 : 400, '#ffffff');
+    effects.quake(top ? 1 : 0.35);
+    if (top) {
+      effects.rise(x, y, 40, '#fff3b8', 200, 28);
+      effects.flash = calm ? 0 : 0.7;
+    }
+    sfx(top ? 'star' : 'thunder');
+  }
+
+  function castFx(card: PelejaCardId, x: number, y: number, r: number) {
+    switch (card) {
+      case 'confete':
+        effects.boom(x, y, r * 1.1, '#ff8ad0', '#ffe14a');
+        effects.confetti(x, y, 36);
         effects.quake(0.45);
-        sfx('boom');
-      } else if (f.card === 'raizes') {
-        effects.roots(x, y, r, 90 * PELEJA_TICK_MS);
-        effects.ring(x, y, r, '#5fe08a', 700);
-        effects.rise(x, y, 20, '#8dffb0', r * 0.8, 20);
-        effects.chunks(x, y, 12, ['#5a4032', '#3f2d26'], 0.8);
-        sfx('roots');
-      } else if (f.card === 'bencao') {
-        effects.glow(x, y, r * 1.7, C.flame, 800);
-        effects.ring(x, y, r, C.flame, 800);
-        effects.rise(x, y, 34, '#ffe9a8', r * 0.8, 24);
-        sfx('holy');
-      } else sfx('spell');
+        return sfx('boom');
+      case 'enxurrada':
+        effects.ring(x, y, r * 1.1, '#6cc4f0', 700);
+        effects.ring(x, y, r * 0.7, '#ffffff', 480);
+        effects.chunks(x, y, 26, ['#58b4ea', '#c4ecff', '#2f86c0'], 1.1);
+        effects.glow(x, y, r * 1.5, '#58b4ea', 520);
+        effects.quake(0.4);
+        return sfx('splash');
+      case 'pausa':
+        effects.dial(x, y, r, 90 * PELEJA_TICK_MS);
+        effects.glow(x, y, r * 1.6, '#8a9cff', 500);
+        effects.ring(x, y, r, '#c9d2ff', 700);
+        return sfx('clock');
+      case 'polen':
+        effects.dust(x, y, 22, r * 0.75, '#c8d86a');
+        effects.rise(x, y, 26, '#fff06a', r * 0.8, 18);
+        effects.ring(x, y, r, '#c8ff6a', 700);
+        return sfx('roots');
+      case 'tunel':
+        effects.vortex(x, y, r);
+        effects.glow(x, y, r * 1.4, '#8a5cff', 700);
+        effects.quake(0.35);
+        return sfx('dash');
+      case 'curto':
+        for (let i = 0; i < 6; i++) effects.arc(x, y - 40, x + Math.cos(i * 1.05) * r, y + Math.sin(i * 1.05) * r * 0.9, '#ffe14a');
+        effects.boom(x, y - 20, r * 0.9, '#ffe14a', '#ffffff');
+        effects.bolt(x, y, '#ffe14a');
+        effects.quake(0.5);
+        return sfx('thunder');
+      case 'hora':
+      case 'sopa': {
+        const color = card === 'hora' ? C.flame : '#8affc0';
+        effects.glow(x, y, r * 1.7, color, 800);
+        effects.ring(x, y, r, color, 800);
+        effects.rise(x, y, 34, color, r * 0.8, 24);
+        return sfx('holy');
+      }
+      default:
+        sfx('spell');
     }
   }
 
@@ -187,41 +296,49 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
   function hit(body: PelejaBodyId, x: number, y: number, own: string) {
     const def = pelejaBody(body);
     const h = y - 55;
-    if (body === 'piromante') {
-      effects.boom(x, h + 20, def.splash! * 1.1, C.fire, C.flame);
-      return sfx('fire');
-    }
-    if (body === 'bruxa') {
-      effects.frost(x, y - 10, def.splash!);
-      return sfx('ice');
-    }
+    const color = hue(body);
+    const kind = SHOT[body]?.[0];
     if (body === 'castelo') {
       effects.glow(x, h, 130, mix(own, '#ffffff', 0.35), 260);
       effects.sparks(x, y, 7, mix(own, '#ffffff', 0.4), 0.7);
       return sfx('zap');
     }
-    if (body === 'dragao') {
-      effects.boom(x, h, 110, C.fire, C.flame);
+    if (kind === 'fire' || body === 'caramelo' || body === 'pimentas') {
+      effects.boom(x, h + 20, (def.splash ?? 80) * 1.1, C.fire, C.flame);
       return sfx('fire');
     }
-    if (body === 'carrasco' || body === 'rei' || body === 'javali') {
-      effects.dust(x, y, 5, 70);
-      effects.sparks(x, y, 6, BLADE[body] ?? '#ffe2a8', 0.8);
-      if (body === 'carrasco') {
-        effects.ring(x, y, def.splash!, '#ffd9a0', 320);
-        effects.chunks(x, y, 5, ['#8a7a66', '#6f6252'], 0.6);
+    if (kind === 'frost' || body === 'geladeira') {
+      effects.frost(x, y - 10, def.splash!);
+      return sfx('ice');
+    }
+    if (kind) {
+      if (def.splash && !def.mend) {
+        effects.ring(x, y, def.splash, color, 340);
+        effects.glow(x, h, def.splash * 1.3, color, 260);
       }
-      effects.quake(0.16);
+      if (def.stun) effects.ring(x, y, 90, '#ffffff', 260);
+      if (kind === 'ink') effects.chunks(x, h, 5, [color, '#241a30'], 0.4);
+      if (kind === 'blade') effects.lines(x, h, 4, 80, color);
+      effects.sparks(x, y - 20, kind === 'zap' ? 7 : 4, color, 0.7, 16);
+      return sfx(kind === 'zap' ? 'zap' : body === 'canhao' ? 'boom' : 'thud');
+    }
+    if (HEAVY.has(body)) {
+      effects.dust(x, y, 5, 70);
+      effects.sparks(x, y, 6, color, 0.8);
+      effects.lines(x, h, 6, 130, '#ffffff');
+      if (def.splash) effects.ring(x, y, def.splash, color, 320);
+      if (def.splash) effects.chunks(x, y, 5, ['#8a7a66', '#6f6252'], 0.6);
+      if (body === 'zenite') {
+        effects.glow(x, h, 260, color, 320);
+        effects.stars(x, h, 8, color);
+      }
+      effects.quake(body === 'zenite' ? 0.4 : 0.16);
       return sfx('heavy');
     }
-    if (def.shot) {
-      effects.sparks(x, y - 20, body === 'balista' ? 7 : 3, '#ffe2a8', 0.6, 15);
-      if (body === 'balista') effects.dust(x, y, 3, 46);
-      return sfx('thud');
-    }
-    effects.glow(x, h, 62, BLADE[body] ?? '#ffe9c4', 150);
-    effects.sparks(x, y - 20, 3, BLADE[body] ?? '#ffe2a8', 0.6, 15);
-    sfx(body === 'lobisomem' || body === 'corvos' ? 'claw' : 'blade');
+    // Estrela de impacto, como em quadrinho.
+    effects.pow(x, h, 58, color);
+    effects.sparks(x, y - 20, 3, color, 0.6, 15);
+    sfx(['gato', 'erva', 'borrao', 'cuco', 'louva'].includes(body) ? 'claw' : 'blade');
   }
 
   function die(body: PelejaBodyId, side: PelejaSide, x: number, y: number, own: string) {
@@ -232,13 +349,15 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       effects.dust(x, y, 7, 100);
       return sfx('crash');
     }
-    effects.corpse(body, side === duel.side ? 0 : 1, x, y, side === duel.side ? 1 : -1, def.air ? FLY : 0);
-    if (body === 'corvos') effects.feathers(x, y, 8);
-    else if (body === 'dragao') {
-      effects.boom(x, y - 60, 260, C.fire, C.flame);
-      effects.quake(0.6);
-      sfx('crash');
-    } else effects.dust(x, y, def.radius > 50 ? 7 : 3, def.radius * 1.4);
+    const parts = REMAINS[body];
+    if (parts) {
+      effects.chunks(x, y - (def.air ? FLY : 30), Math.round(def.radius / 4) + 4, parts, 0.8);
+      effects.glow(x, y - 50, def.radius * 3, parts[1], 260);
+      if (parts[1] === '#e6defa') effects.sheets(x, y - (def.air ? FLY : 40), 9);
+      if (def.radius > 55) sfx('crash');
+    } else effects.corpse(body, side === duel.side ? 0 : 1, x, y, side === duel.side ? 1 : -1, def.air ? FLY : 0);
+    if (def.radius > 50) effects.quake(0.4);
+    effects.dust(x, y, def.radius > 50 ? 7 : 3, def.radius * 1.4);
     // A alma sobe.
     effects.rise(x, y, def.radius > 50 ? 12 : 5, mix(own, '#ffffff', 0.55), def.radius * 0.7, 20);
     sfx('fall');
@@ -250,20 +369,28 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     const angle = Math.atan2(ty - y, tx - x);
     const size = sizeOf(u.body) * 44;
     if (def.shot) {
-      if (u.body === 'piromante') effects.glow(x + Math.cos(angle) * 60, y - 120, 90, C.fire, 200);
-      if (u.body === 'bruxa') effects.glow(x + Math.cos(angle) * 70, y - 130, 100, C.frost, 220);
-      if (u.body === 'balista') effects.dust(x, y, 3, 50);
+      const [kind, color] = SHOT[u.body] ?? ['orb', '#ffffff'];
+      const lift = def.air ? FLY : 0;
+      effects.glow(x + Math.cos(angle) * 60, y - (u.tower ? 280 : 115) - lift, kind === 'fire' ? 100 : 74, color, 190);
+      if (u.body === 'canhao') {
+        effects.dust(x + Math.cos(angle) * 60, y - 60, 6, 70);
+        effects.quake(0.12);
+      }
       if (u.body === 'castelo') sfx('cast');
-      else if (u.body !== 'piromante' && u.body !== 'bruxa') sfx('bow');
+      else if (kind === 'zap') sfx('zap');
+      else if (kind !== 'fire' && kind !== 'frost') sfx('bow');
       return;
     }
     const color = BLADE[u.body] ?? '#f4ecd8';
+    const boost = def.combo ? Math.min(4, u.combo) : 0;
+    if (boost) effects.lines(tx, ty - 60, 3 + boost, 70 + boost * 22, color);
     if (def.around) {
       for (const o of [0, 2.1, 4.2]) effects.slash(x, y - 60, angle + o, def.splash! * 0.95, color);
+      effects.lines(x, y - 60, 6, def.splash!, color);
       return;
     }
-    if (u.body === 'javali' || u.body === 'cervo' || u.body === 'dragao') return effects.dust(x, y, 2, 50);
-    effects.slash(x + Math.cos(angle) * 14, y - 62 - (def.air ? FLY * 0.6 : 0), angle, size, color);
+    if (['bolinho', 'caramelo', 'vagao', 'locomotiva', 'baleote'].includes(u.body)) return effects.dust(x, y, 2, 50);
+    effects.slash(x + Math.cos(angle) * 14, y - 62 - (def.air ? FLY * 0.6 : 0), angle, u.body === 'zenite' ? size * 1.7 : size, color);
   }
 
   // ----- Desenho ------------------------------------------------------------
@@ -274,7 +401,12 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     ctx.strokeStyle = theme.wave;
     ctx.lineWidth = 7;
     ctx.lineCap = 'round';
-    [[-padX, a - 40], [b + 40, d - 20], [e + 20, f - 40], [g + 40, w + padX]].forEach(([l, r], gap) => {
+    [
+      [-padX, a - 40],
+      [b + 40, d - 20],
+      [e + 20, f - 40],
+      [g + 40, w + padX],
+    ].forEach(([l, r], gap) => {
       const n = Math.max(2, Math.floor((r - l) / 70));
       for (let i = 0; i < n; i++) {
         const t = (now / 5200 + i * 0.618 + gap * 0.31) % 1;
@@ -349,9 +481,9 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
         ctx.stroke();
         if (!calm && Math.random() < 0.35) effects.rise(x, y, 1, '#ffe9a8', z.r * 0.8, 20);
       } else {
-        // Queda das Estrelas: três pedras por leva, cada uma com seu buraco.
+        // Encomenda Estelar: três estrelas por leva, cada uma com seu buraco.
         ctx.globalAlpha = 0.3;
-        ctx.fillStyle = '#2a0f18';
+        ctx.fillStyle = '#1c1440';
         ctx.beginPath();
         ctx.arc(x, y, z.r, 0, Math.PI * 2);
         ctx.fill();
@@ -368,7 +500,12 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
           sfx('boom');
         }
         waves.set(z, z.next);
-        if (z.next < z.until) meteors(ctx, [0, 1, 2].map((i) => spot(z.next, i)), 1 - (z.next - t) / z.every);
+        if (z.next < z.until)
+          meteors(
+            ctx,
+            [0, 1, 2].map((i) => spot(z.next, i)),
+            1 - (z.next - t) / z.every,
+          );
       }
       ctx.restore();
     }
@@ -393,15 +530,24 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       ctx.arc(0, 0, r * k, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      if (s.card === 'frasco') {
-        // O frasco voa do castelo até o alvo.
+      if (s.card === 'confete') {
+        // A bomba voa do castelo até o alvo.
         const from = s.side === duel.side ? PELEJA_FIELD.h - 240 : 240;
         ctx.save();
         ctx.translate(PELEJA_FIELD.w / 2 + (x - PELEJA_FIELD.w / 2) * k, from + (y - from) * k - Math.sin(k * Math.PI) * 420);
         ctx.rotate(k * 9);
-        drawPuppet(ctx, 'frasco', s.side === duel.side ? 0 : 1, 0, 60, 1, 1.15);
+        drawPuppet(ctx, 'confete', s.side === duel.side ? 0 : 1, 0, 60, 1, 1.15);
         ctx.restore();
-      } else if (s.card === 'estrelas') meteors(ctx, [[x - r * 0.3, y], [x + r * 0.4, y - r * 0.3], [x, y + r * 0.4]], k * 0.55);
+      } else if (s.card === 'pacote')
+        meteors(
+          ctx,
+          [
+            [x - r * 0.3, y],
+            [x + r * 0.4, y - r * 0.3],
+            [x, y + r * 0.4],
+          ],
+          k * 0.55,
+        );
     }
   }
   function meteors(ctx: Ctx, spots: [number, number][], k: number) {
@@ -417,14 +563,24 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       ctx.fill();
       ctx.globalAlpha = 1;
       for (let j = 5; j > 0; j--) shine(ctx, px + j * 26, py - j * 70, 74 - j * 9, j % 2 ? C.fire : C.flame, 0.75 - j * 0.1);
-      const b = new Brush(ctx, 5);
-      b.oval(px, py, 34, 32, '#5a3c48');
-      b.dots([[px - 9, py + 5], [px + 11, py - 6]], 6, C.flame); // prettier-ignore
+      ctx.translate(px, py);
+      ctx.rotate(t * 7);
+      star(new Brush(ctx, 5), 0, 0, 44, '#ffe9a0');
       ctx.restore();
     });
   }
 
-  function drawPuppet(ctx: Ctx, id: PelejaBodyId, team: PelejaSide, x: number, y: number, face: number, scale: number, pose?: Pose, o: { flash?: number; tilt?: number; sx?: number; sy?: number } = {}) {
+  function drawPuppet(
+    ctx: Ctx,
+    id: PelejaBodyId,
+    team: PelejaSide,
+    x: number,
+    y: number,
+    face: number,
+    scale: number,
+    pose?: Pose,
+    o: { flash?: number; tilt?: number; sx?: number; sy?: number } = {},
+  ) {
     // Um tamanho de figura só por aparelho: nítida sem estourar memória.
     const px = Math.max(0.75, Math.min(1.75, Math.ceil(view.k * view.dpr * sizeOf(id) * 4) / 4));
     const s = puppet(id, team, px, pose);
@@ -448,7 +604,11 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     if (since >= 0 && since < BACK) return { k: 'hit', f: 0.5 + (since / BACK) * 0.499 };
     const wait = u.cool - t;
     if (def.dmg && !moving && u.target && wait > 0 && wait < WIND && since < 60) return { k: 'hit', f: 0.5 * (1 - wait / WIND) };
-    if (moving) return { k: 'walk', f: (now / (3300 / Math.max(3, def.speed * (u.haste > t ? 1.35 : 1))) + u.id * 0.37) % 1 };
+    if (moving)
+      return {
+        k: 'walk',
+        f: (now / (3300 / Math.max(3, def.speed * (u.haste > t ? 1.35 : 1))) + u.id * 0.37) % 1,
+      };
     return { k: 'idle', f: (now / (def.air ? 620 : 1150) + u.id * 0.37) % 1 };
   }
 
@@ -476,16 +636,17 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     if (wait > 0 && !u.tower) {
       const k = Math.max(0, Math.min(1, 1 - wait / 20));
       if (u.risen) {
-        // O rei se ergue do chão.
+        // Levanta do chão.
         sy = 0.25 + 0.75 * k;
         tilt = (1 - k) * -0.5 * face;
         if (!calm && Math.random() < 0.4) effects.rise(x, y, 1, '#5dffc0', 80, 22);
       } else if (def.speed === 0) {
         sy = 0.15 + 0.85 * k;
         if (!calm && Math.random() < 0.25) effects.dust(x, y, 1, 70);
-      } else if (u.body === 'arquimago') {
+      } else if (PELEJA_CARDS[u.body as PelejaCardId]?.rarity === 'coroa') {
+        // Sai de dentro da luz.
         scale *= 0.2 + 0.8 * Math.min(1, k * 2);
-        shine(ctx, x, y - 70, 230 * (1 - k), C.arcane, 1);
+        shine(ctx, x, y - 70, 260 * (1 - k), hue(u.body), 1);
       } else if (def.speed > 0) {
         // Salta para o campo e amortece a queda.
         const j = Math.min(1, k * 2.4);
@@ -532,6 +693,18 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       shine(ctx, x + face * 60, y - 90, 130, '#fff0c0', 0.7);
       if (!calm && Math.random() < 0.6) effects.dust(x - face * 50, y, 1, 60);
     }
+    if (u.body === 'zenite') shine(ctx, x, y - 100, 250 + Math.sin(now / 160) * 24, '#59e6d8', 0.34);
+    if (def.mend) {
+      const k = (now / 1500 + u.id * 0.3) % 1;
+      ctx.save();
+      ctx.globalAlpha = (1 - k) * 0.5;
+      ctx.strokeStyle = '#8affc0';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(x, y, def.splash! * k, def.splash! * k * 0.86, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     const hurt = t - u.hurt;
     const struck = hurt >= 0 && hurt < 3;
     // Recuo curto ao apanhar.
@@ -539,7 +712,8 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     const frozen = u.root > sim.tick;
     drawPuppet(ctx, u.body, team, x + recoil, y - lift + 8, face, scale, poseOf(u, moving && !frozen, t, now), { flash: struck ? 0.75 * (1 - hurt / 3) : 0, tilt, sx, sy });
     ctx.globalAlpha = 1;
-    if (frozen) vines(ctx, x, y - lift, def.radius);
+    if (frozen) dazed(ctx, x, y - lift - scale * (TOP[u.body] ?? 126), def.radius, now);
+    if (u.guard > 0) bubble(ctx, x, y - lift - scale * 52, scale * 66, u.guard / u.shell, now);
     if (u.slow > sim.tick) {
       shine(ctx, x, y - lift - 60, def.radius * 2.6, C.frost, 0.4);
       swirl(ctx, x, y - lift, def.radius, C.frost, now);
@@ -549,9 +723,15 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       // Torre ferida fumega; perto do fim, pega fogo.
       const bad = u.hp * 4 < u.max;
       if (!calm && Math.random() < (bad ? 0.16 : 0.08)) effects.dust(x + (Math.random() - 0.5) * 80, y - 160, 1, 90, '#4a434c');
-      if (bad) for (const [dx, dy, s] of [[-48, -40, 70], [40, -90, 58], [4, -14, 50]]) fire(ctx, x + dx, y + dy, s, now + dx * 9);
+      if (bad)
+        for (const [dx, dy, s] of [
+          [-48, -40, 70],
+          [40, -90, 58],
+          [4, -14, 50],
+        ])
+          fire(ctx, x + dx, y + dy, s, now + dx * 9);
     }
-    if (u.tower || u.hp < u.max) bar(ctx, u, x, y - lift - (u.tower === 3 ? 372 : u.tower ? 374 : scale * (TOP[u.body] ?? 108) + 12), team);
+    if (u.tower || u.hp < u.max) bar(ctx, u, x, y - lift - (u.tower === 3 ? 372 : u.tower ? 374 : scale * (TOP[u.body] ?? 126) + 12), team);
   }
   function rubble(ctx: Ctx, x: number, y: number, big: boolean, now: number) {
     const b = new Brush(ctx, 6);
@@ -591,12 +771,28 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     ctx.strokeText(label, x, y - 12);
     ctx.fillText(label, x, y - 12);
   }
-  function vines(ctx: Ctx, x: number, y: number, r: number) {
+  /** Sem reação: ponteiros parados e estrelinhas em roda. */
+  function dazed(ctx: Ctx, x: number, y: number, r: number, now: number) {
     const b = new Brush(ctx, 4);
-    for (const k of [-1, 1]) {
-      b.line([[x + r * 1.1 * k, y + 14], [x - r * 0.9 * k, y - r * 0.7], [x + r * 0.9 * k, y - r * 1.5], [x - r * 0.4 * k, y - r * 2.1]], 11, '#6a4a33'); // prettier-ignore
-      b.oval(x - r * 0.4 * k, y - r * 2.1, 11, 7, '#5fb060', 0.6 * k);
+    for (let i = 0; i < 3; i++) {
+      const a = now / 260 + (i / 3) * Math.PI * 2;
+      star(b, x + Math.cos(a) * (r + 14), y + 22 + Math.sin(a) * 14, 15, i ? '#ffe14a' : '#c9d2ff');
     }
+  }
+  function bubble(ctx: Ctx, x: number, y: number, r: number, left: number, now: number) {
+    ctx.save();
+    ctx.globalAlpha = 0.28 + left * 0.4;
+    ctx.strokeStyle = '#bfe8ff';
+    ctx.lineWidth = 5 + left * 5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 1.05, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.86, r * 0.9, 0, now / 700, now / 700 + 0.7);
+    ctx.stroke();
+    ctx.restore();
   }
   function swirl(ctx: Ctx, x: number, y: number, r: number, color: string, now: number) {
     ctx.strokeStyle = color;
@@ -614,30 +810,59 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     const t = Math.min(1, Math.max(0, (duel.now() - s.born) / Math.max(1, s.at - s.born)));
     const [ax, ay] = seenAt(s.from.x, s.from.y);
     const [bx, by] = seenAt(s.x, s.y);
-    const kind = SHOT[s.body] ?? 'arrow';
-    const high = s.body === 'castelo' ? 285 : s.body === 'torre' ? 270 : s.body === 'princesa' ? 165 : 115;
+    const own = mix(colorOf(s.side), '#ffffff', 0.35);
+    const [kind, hueShot] = SHOT[s.body] ?? ['orb', own];
+    const high = s.body === 'castelo' ? 290 : s.body === 'torre' ? 270 : s.body === 'jade' ? 165 : s.body === 'farol' ? 190 : 115 + (pelejaBody(s.body).air ? FLY : 0);
     const target = sim.units.find((u) => u.id === s.target);
     const end = target ? (pelejaBody(target.body).air ? FLY + 70 : target.tower ? 110 : 62) : 40;
-    const arc = kind === 'arrow' ? 55 : kind === 'fire' ? 85 : 20;
+    const arc = kind === 'ball' ? 150 : kind === 'fire' || kind === 'pin' ? 95 : kind === 'blade' ? 40 : 18;
     const at = (k: number): [number, number] => [ax + (bx - ax) * k, ay - high + (by - end - (ay - high)) * k - Math.sin(k * Math.PI) * arc];
     const [x, y] = at(t);
     const [nx, ny] = at(t + 0.02);
-    const own = mix(colorOf(s.side), '#ffffff', 0.35);
-    const hue = kind === 'fire' ? C.fire : kind === 'frost' ? C.frost : kind === 'orb' ? own : '#fff0cf';
-    const tail = kind === 'arrow' ? 3 : 6;
+    const tail = kind === 'zap' ? 9 : 6;
     for (let i = tail; i > 0; i--) {
       const [px, py] = at(Math.max(0, t - i * 0.045));
-      shine(ctx, px, py, (kind === 'arrow' ? 13 : 34) * (1 - i / (tail + 2)), hue, 0.5);
+      shine(ctx, px, py, (kind === 'blade' ? 22 : 34) * (1 - i / (tail + 2)), hueShot, 0.5);
     }
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(ny - y, nx - x));
     const b = new Brush(ctx, 4);
-    if (kind === 'arrow' || kind === 'heavy') {
-      const k = kind === 'heavy' ? 1.7 : 1;
-      b.line([[-30 * k, 0], [22 * k, 0]], 5 * k, C.wood); // prettier-ignore
-      b.poly([[18 * k, -8 * k], [38 * k, 0], [18 * k, 8 * k]], C.steel); // prettier-ignore
-      b.poly([[-34 * k, -8 * k], [-20 * k, 0], [-34 * k, 8 * k], [-28 * k, 0]], colorOf(s.side)); // prettier-ignore
+    if (kind === 'blade') {
+      b.poly([[38, 0], [4, -11], [-26, 0], [4, 11]], hueShot); // prettier-ignore
+      shine(ctx, 0, 0, 44, hueShot, 0.7);
+    } else if (kind === 'zap') {
+      const j = Math.floor(now / 40) % 2 ? 12 : -12;
+      b.line([[-46, 0], [-20, j], [4, -j], [34, 0]], 9, '#ffffff'); // prettier-ignore
+      shine(ctx, 6, 0, 66, hueShot, 0.9);
+    } else if (kind === 'card') {
+      ctx.rotate(now / 70);
+      b.poly([[-22, -14], [22, -14], [22, 14], [-22, 14]], '#fff8e6'); // prettier-ignore
+      b.flat(() => b.oval(0, 0, 8, 8, hueShot));
+    } else if (kind === 'pin') {
+      ctx.rotate(now / 80);
+      b.blob([[-5, -30], [5, -30], [5, -10], [14, 12], [0, 28], [-14, 12], [-5, -10]], '#fff2d0'); // prettier-ignore
+      b.line([[-6, -12], [6, -12]], 5, hueShot); // prettier-ignore
+    } else if (kind === 'ball') {
+      b.oval(0, 0, s.body === 'canhao' ? 30 : 13, s.body === 'canhao' ? 30 : 13, hueShot);
+      shine(ctx, 0, 0, 50, hueShot, 0.5);
+    } else if (kind === 'ink') {
+      b.blob([[30, 0], [6, -15], [-30, -6 + Math.sin(now / 60) * 5], [-16, 0], [-34, 7], [6, 15]], mix(hueShot, '#1c1730', 0.55)); // prettier-ignore
+      shine(ctx, 8, 0, 48, hueShot, 0.7);
+    } else if (kind === 'wave') {
+      ctx.strokeStyle = hueShot;
+      ctx.lineCap = 'round';
+      for (const [d, w] of [
+        [0, 11],
+        [-20, 7],
+        [-36, 4],
+      ] as const) {
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.arc(d - 20, 0, 36, -0.9, 0.9);
+        ctx.stroke();
+      }
+      shine(ctx, 4, 0, 60, hueShot, 0.6);
     } else if (kind === 'frost') {
       b.poly([[34, 0], [6, -13], [-24, 0], [6, 13]], '#d9f4ff'); // prettier-ignore
       shine(ctx, 0, 0, 58, C.frost, 0.9);
@@ -646,7 +871,7 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       b.flame(0, 22, 46, 66, now / 60);
       shine(ctx, 0, 4, 82, C.fire, 0.9);
     } else {
-      shine(ctx, 0, 0, 62, own, 1);
+      shine(ctx, 0, 0, 62, hueShot, 1);
       b.flat(() => b.oval(0, 0, 13, 13, '#ffffff'));
     }
     ctx.restore();
@@ -692,7 +917,10 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
     }
     if (def.body) {
       ctx.globalAlpha *= 0.7;
-      drawPuppet(ctx, card, 0, x, y, 1, sizeOf(card), { k: 'idle', f: (performance.now() / 1150) % 1 });
+      drawPuppet(ctx, card, 0, x, y, 1, sizeOf(card), {
+        k: 'idle',
+        f: (performance.now() / 1150) % 1,
+      });
     }
     ctx.restore();
   }
@@ -748,7 +976,12 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
       }
       const mx = s.x - s.px;
       const my = s.y - s.py;
-      return { u, x: s.px + mx * frac, y: s.py + my * frac, moving: mx * mx + my * my > 1.5 };
+      return {
+        u,
+        x: s.px + mx * frac,
+        y: s.py + my * frac,
+        moving: mx * mx + my * my > 1.5,
+      };
     });
     if (seen.size > sim.units.length + 40) {
       const alive = new Set(sim.units.map((u) => u.id));
@@ -816,4 +1049,8 @@ export function mountStage(canvas: HTMLCanvasElement): () => void {
 }
 
 /** Arrasto que começa na mão de cartas (fora do canvas). */
-export let stageDrag: { over(card: PelejaCardId, x: number, y: number): void; drop(card: PelejaCardId, x: number, y: number): boolean; cancel(): void } | null = null;
+export let stageDrag: {
+  over(card: PelejaCardId, x: number, y: number): void;
+  drop(card: PelejaCardId, x: number, y: number): boolean;
+  cancel(): void;
+} | null = null;

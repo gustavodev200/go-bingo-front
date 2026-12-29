@@ -76,33 +76,36 @@ function hiss(dur: number, vol: number, freq: number, at = 0, type: BiquadFilter
   s.stop(t + dur);
 }
 
-/** Corda dedilhada, como alaúde. */
+/** Corda dedilhada, com brilho. */
 function pluck(freq: number, vol: number, at: number, dur = 0.5) {
   tone(freq, dur, vol, 'triangle', at);
   tone(freq * 2, dur * 0.45, vol * 0.35, 'sawtooth', at);
 }
-/** Tambores de guerra em seis, bordão grave e alaúde que passeia pelo modo dórico, sorteado na hora. */
-const DORIAN = [0, 2, 3, 5, 7, 9, 10, 12];
-const note = (degree: number, base = 146.8) => base * 2 ** (DORIAN[degree] / 12);
+/** Batida ligeira em quatro, baixo que pulsa e melodia pentatônica sorteada na hora. */
+const SCALE = [0, 3, 5, 7, 10, 12, 15, 17];
+const ROOTS = [0, -4, -2, 3];
+const note = (semitones: number, base = 220) => base * 2 ** (semitones / 12);
 export function startMusic(fast = false) {
-  tempo = fast ? 0.15 : 0.2;
+  tempo = fast ? 0.1 : 0.125;
   if (timer || !ctx || !audioPrefs.music) return;
   nextAt = ctx.currentTime + 0.05;
   step = 0;
-  let walk = 4;
+  let walk = 3;
   timer = setInterval(() => {
     if (!ctx || document.hidden) return;
     if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.03;
     while (nextAt < ctx.currentTime + 0.25) {
       const at = nextAt - ctx.currentTime;
-      const s = step % 12;
-      if (s === 0 || s === 6) tone(74, 0.34, 0.34, 'sine', at, -34);
-      if (s === 4 || s === 9 || s === 10) tone(112, 0.16, 0.14, 'sine', at, -40);
-      if (s % 3 === 0) hiss(0.05, 0.035, 5200, at, 'highpass');
-      if (step % 24 === 0) for (const k of [0.5, 0.75]) tone(146.8 * k, tempo * 23, 0.03, 'sawtooth', at);
-      if (s % 2 === 0 || Math.random() < 0.3) {
+      const s = step % 16;
+      const root = ROOTS[Math.floor(step / 32) % ROOTS.length];
+      if (s === 0 || s === 7 || s === 10) tone(118, 0.18, 0.3, 'sine', at, -72);
+      if (s === 4 || s === 12) hiss(0.11, 0.13, 1700, at);
+      if (s % 2 === 0) hiss(0.03, 0.03, 7000, at, 'highpass');
+      if (s % 2 === 0 || s === 15) tone(note(root + (s % 8 === 6 ? 7 : 0), 55), 0.15, 0.13, 'sawtooth', at);
+      if (step % 32 === 0) for (const k of [0, 7, 12]) tone(note(root + k, 220), tempo * 30, 0.018, 'sawtooth', at);
+      if ([0, 3, 6, 8, 11, 14].includes(s) && Math.random() < 0.72) {
         walk = Math.max(0, Math.min(7, walk + Math.floor(Math.random() * 5) - 2));
-        pluck(note(s === 0 ? [0, 4, 7][Math.floor(Math.random() * 3)] : walk, 293.7), 0.05, at);
+        pluck(note(SCALE[walk], 440), 0.045, at, 0.32);
       }
       nextAt += tempo;
       step++;
@@ -116,9 +119,23 @@ export function stopMusic() {
 
 export type PelejaSfx =
   | 'tap' | 'card' | 'drop' | 'boom' | 'spell' | 'tower' | 'yard' | 'win' | 'lose' | 'error' | 'open' | 'fresh' | 'coin' | 'emote' | 'count'
-  | 'blade' | 'heavy' | 'claw' | 'thud' | 'bow' | 'cast' | 'zap' | 'fire' | 'ice' | 'thunder' | 'holy' | 'roots' | 'undead' | 'fall' | 'crash'; // prettier-ignore
+  | 'blade' | 'heavy' | 'claw' | 'thud' | 'bow' | 'cast' | 'zap' | 'fire' | 'ice' | 'thunder' | 'holy' | 'roots' | 'undead' | 'fall' | 'crash' | 'dash' | 'splash' | 'clock' | 'pop' | 'star'; // prettier-ignore
 /** Sons de combate que se repetem muito, com o intervalo mínimo (ms). */
-const GAP: Partial<Record<PelejaSfx, number>> = { blade: 70, heavy: 90, claw: 80, thud: 70, bow: 80, cast: 90, zap: 90, fire: 90, ice: 110, fall: 90, boom: 60 };
+const GAP: Partial<Record<PelejaSfx, number>> = {
+  blade: 70,
+  heavy: 90,
+  claw: 80,
+  thud: 70,
+  bow: 80,
+  cast: 90,
+  zap: 90,
+  fire: 90,
+  ice: 110,
+  fall: 90,
+  boom: 60,
+  dash: 90,
+  pop: 60,
+};
 export function sfx(name: PelejaSfx) {
   if (!ctx || !audioPrefs.sound) return;
   const gap = GAP[name];
@@ -184,6 +201,22 @@ export function sfx(name: PelejaSfx) {
       return tone(100, 0.35, 0.3, 'sine', 0, -60);
     case 'spell':
       return tone(320, 0.35, 0.12, 'triangle', 0, 700);
+    case 'dash':
+      hiss(0.14, 0.18, 4200, 0, 'highpass');
+      return tone(260, 0.14, 0.09, 'sine', 0, 900);
+    case 'splash':
+      hiss(0.45, 0.4, 620);
+      hiss(0.3, 0.18, 2600, 0.08);
+      return tone(180, 0.4, 0.14, 'sine', 0, -120);
+    case 'clock':
+      for (let i = 0; i < 4; i++) tone(i % 2 ? 900 : 1200, 0.05, 0.12, 'square', i * 0.11);
+      return tone(196, 0.9, 0.16, 'triangle', 0.46);
+    case 'pop':
+      return tone(420, 0.09, 0.14, 'sine', 0, 500);
+    case 'star':
+      hiss(0.6, 0.35, 1400);
+      tone(60, 0.9, 0.4, 'sine', 0, -25);
+      return run([392, 523, 659, 784, 1047, 1319], 0.07, 0.13, 'sawtooth');
     case 'tower':
       hiss(0.4, 0.5, 300);
       tone(80, 0.6, 0.4, 'sine', 0, -40);

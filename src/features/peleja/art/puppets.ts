@@ -1,6 +1,6 @@
 import type { PelejaBodyId, PelejaSide } from '@/contracts';
 import { Brush, INK, makeCanvas, TEAM, type Ctx } from './brush';
-import { BODIES, SPELL_ART } from './cast';
+import { ART } from './cast';
 import type { Pose } from './rig';
 
 export interface Puppet {
@@ -22,7 +22,7 @@ const STILL: Pose = { k: 'idle', f: 0 };
 export function paintBody(c: Ctx, id: PelejaBodyId, side: PelejaSide, pose: Pose = STILL, aura: Ctx | null = null) {
   const b = new Brush(c);
   b.aura = aura;
-  (id in SPELL_ART ? SPELL_ART[id as keyof typeof SPELL_ART] : BODIES[id as keyof typeof BODIES])(b, TEAM[side], pose);
+  ART[id](b, TEAM[side], pose);
 }
 
 /** Quadro do personagem com contorno na cor do lado. `k` = pixels por unidade do desenho. */
