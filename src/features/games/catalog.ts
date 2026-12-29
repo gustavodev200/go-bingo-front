@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { ArenaBrawlArt } from '@/features/arena-brawl/arena-brawl-art';
 import { BlackjackArt } from '@/features/blackjack/blackjack-art';
 import { BomberArt } from '@/features/bomber/bomber-art';
 import { BotaoArt } from '@/features/botao/botao-art';
@@ -160,5 +161,15 @@ export const GAMES: readonly Game[] = [
     tags: ['4 a 15 jogadores', 'Dedução', 'Salas públicas', 'Tempo real'],
     glow: '#22d3ee',
     Art: InfiltradoArt,
+  },
+  {
+    id: 'arena-brawl',
+    name: 'Arena Brawl',
+    description: 'Batalha 3D rápida em tempo real: Combate Solo, Nocaute e Futebol com 4 heróis originais e salas privadas.',
+    href: '/arena-brawl',
+    status: 'available',
+    tags: ['Solo · 2x2 · 3x3', 'Salas privadas', 'CPU', 'Tempo real'],
+    glow: '#f59e0b',
+    Art: ArenaBrawlArt,
   },
 ];

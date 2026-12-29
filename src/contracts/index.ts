@@ -1,5 +1,9 @@
 // GERADO por go-bingo-back/scripts/sync-contracts.mjs — NÃO EDITAR. Edite no back e rode `npm run contracts:sync`.
 export * from './arena';
+export * from './arena-brawl';
+export * from './arena-brawl-heroes';
+export * from './arena-brawl-maps';
+export * from './arena-brawl-physics';
 export * from './bingo';
 export * from './blackjack';
 export * from './bomber';
