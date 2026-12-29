@@ -3,7 +3,6 @@ import { BlackjackArt } from '@/features/blackjack/blackjack-art';
 import { BomberArt } from '@/features/bomber/bomber-art';
 import { BotaoArt } from '@/features/botao/botao-art';
 import { DamasArt } from '@/features/damas/damas-art';
-import { TijoladaArt } from '@/features/tijolada/tijolada-art';
 import { TacadaArt } from '@/features/tacada/tacada-art';
 import { DominoArt } from '@/features/domino/domino-art';
 import { GauderioArt } from '@/features/gauderio/gauderio-art';
@@ -131,16 +130,6 @@ export const GAMES: readonly Game[] = [
     tags: ['1 contra 1', 'Cartas', 'Patentes', 'CPU'],
     glow: '#8a63f5',
     Art: PelejaArt,
-  },
-  {
-    id: 'tijolada',
-    name: 'Tijolada',
-    description: 'Tiro em primeira pessoa com bonecos de blocos: compre armas, granadas e colete e troque tiro com até 10 na arena.',
-    href: '/tijolada',
-    status: 'available',
-    tags: ['1 a 10 jogadores', 'Tiro 3D', 'Times', 'CPU', 'Tempo real'],
-    glow: '#f5c22b',
-    Art: TijoladaArt,
   },
   {
     id: 'botao',
